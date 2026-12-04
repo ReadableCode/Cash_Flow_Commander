@@ -328,7 +328,10 @@ Header: `Status,Date,Description,Debit,Credit,Member Name`.
   2026-10-28 the list showed three rows under "Pending Purchases" dated
   inside the requested range (the last two days of it) and the CSV again
   held only `Cleared` rows, none of them dated after the last posted day.
-  Two confirmed observations now: pending rows do not export.
+  On 2026-12-04 the list showed one Pending row (Amazon Marketplace, $165.68,
+  Nov 27) and the CSV's seven Nov 27 rows were all `Cleared`, none for
+  that amount. Three confirmed observations now: pending rows do not
+  export. They arrive once posted, inside the planner's overlap window.
 - `Member Name` distinguishes cardholders/authorized users.
 - The filename is the **scope label, not the account or window**:
   `Since Aug 06, 2026.CSV`, `Date range.CSV`, and collisions get
@@ -479,8 +482,8 @@ Facts the parser encodes, repeated here because they are the ones that bite:
   came from (DEBIT/CREDIT).
 - **One date column** feeds both `txn_date` and `post_date` — Citi exports
   only one, and inventing a second would be fabrication.
-- **Status column:** every observed row is `Cleared`; whether pending rows
-  ever export is unverified. Restatement handling mirrors Chase's anyway —
+- **Status column:** every observed row is `Cleared`; pending rows do not
+  export (confirmed 2026-09-30, 2026-10-28, 2026-12-04, section 3). Restatement handling mirrors Chase's anyway —
   each capture is authoritative for its requested window, and rows that
   vanish from a newer capture of the same window are pruned (`stale
   transactions removed` in the parse summary). If Citi never restates, the

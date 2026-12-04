@@ -91,7 +91,8 @@ As last observed 2026-09-16.
   published, so only the start date needs setting when the end date is the
   latest published. The site runs **one to two days in arrears** (two on
   2026-09-11, one on 2026-09-16: the dashboard's "Latest End of Day Read" was
-  09/15 and the export carried 09/15 in full; two again on 2026-09-30), so do
+  09/15 and the export carried 09/15 in full; two again on 2026-09-30 and on
+  2026-12-04, when the latest read was 12/02), so do
   not ask for today.
 - Clicking or setting either date field opens a calendar overlay that **covers
   the "Export My Report" button**. Press Escape or click neutral page space
@@ -140,7 +141,11 @@ ESTIMATED_ACTUAL,CONSUMPTION_SURPLUSGENERATION`. Both series are interleaved in
 one file, so a complete export has **days x 96 x 2 + 1** lines. The
 2026-07-01..2026-09-02 pull was 12,289 lines = 64 x 96 x 2 + 1, with no clamp;
 2026-08-26..2026-09-09 was 2,881 = 15 x 96 x 2 + 1. Check the arithmetic rather
-than trusting the range you typed.
+than trusting the range you typed. Daylight-saving days break the 96: the
+autumn fall-back day carries 100 intervals per series (200 rows) and the spring
+day should carry 92 (184 rows). 2026-10-19..2026-12-02 was 8,649 lines =
+45 x 192 + 8 + 1, the 8 being 2026-11-01's repeated hour (2026-12-04). Count
+rows per `USAGE_DATE` to confirm any surplus sits on a DST day.
 
 ## 3. Filing
 

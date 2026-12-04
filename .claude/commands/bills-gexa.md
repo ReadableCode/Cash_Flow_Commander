@@ -156,7 +156,16 @@ The plan capture, as first observed 2026-09-30:
   current per-kWh charge (the page in section 2.2 was dated 10/4/2026). So a
   difference confined to those four fields is a delivery pass-through change,
   not a new plan, and the Electricity Facts Label behind the same `EFLLink`
-  was byte-identical to the held one.
+  was byte-identical to the held one. Observed 2026-12-04: the three
+  `EFL_Rate*` averages came back rounded to one decimal (12.8893 became
+  12.9), with the energy charge, fee, contract dates and `EFLLink` unchanged
+  and the label differing from the held one only in its `LogID` digits. That
+  is the same plan too.
+- `IsEligibleForRenew` turned from `"False"` to `"True"` between the
+  2026-10-28 and 2026-12-04 captures, about nine months before the contract
+  end, with `RenewedPlan` still null and every plan term unchanged. It is not
+  a plan change and does not by itself call for fetching the label; what the
+  portal offers once it is true was not looked at.
 - A second capture on the same day has the same filename and different bytes,
   so it is a collision under section 4 and goes to `_to_delete/`.
 - `RenewedPlan` was null. Its shape once a renewal is signed is unknown; the
@@ -166,7 +175,8 @@ The plan capture, as first observed 2026-09-30:
      2026-09-28 the account held one invoice, so whether noofMonths=60 is
      honoured, clamped, or capped at some row count could not be tested.
      Probe it live once a year of invoices exists, and check whether asking
-     for more than the portal keeps fails loudly or truncates silently. -->
+     for more than the portal keeps fails loudly or truncates silently.
+     2026-12-04: noofMonths=60 returned all three invoices issued so far. -->
 
 <!-- TODO: payments. `GET /Payments/Payments?noofMonths={N}` answered 204
      (no payments yet) on 2026-09-28, so its payload shape is unknown. No

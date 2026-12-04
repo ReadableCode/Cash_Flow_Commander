@@ -91,7 +91,7 @@ drive with `execute <tab> javascript` (AppleScript, as in
 
 ## 2. API artifact catalog
 
-As last observed 2026-10-21. All requests are made from the signed-in tab with
+As last observed 2026-12-04 (balance, statements page, export failure). All requests are made from the signed-in tab with
 `fetch(..., {credentials: "include"})`; the session cookie is the auth. Save
 each response verbatim with `Blob` + `a.download` under the names below, which
 all start with `voya_`, which is what `src/downloads.py claim` matches on.
@@ -141,7 +141,13 @@ Activity CSV:
   range, a six-month window and the form's own "Prior 30 days" alike, and
   re-navigating from the dashboard did not clear it, while the balance and
   statement endpoints answered normally. Skip the CSV that run and report it;
-  the next run's full-history request covers the gap.
+  the next run's full-history request covers the gap. It happened again on
+  2026-12-04 (full range, a re-navigation from the dashboard, then a
+  six-month window, all failed within a few minutes) while the balance and
+  statements page answered, so expect it on some runs, not as a one-off.
+  It is Voya's side, not the request: later that day the page's own form,
+  serialized exactly as its Submit sends it (`type=fixed_days`, prior 30
+  days), got the same page from a freshly opened TXDOWNLOAD page.
 - The page's own `doSubmit()` (`/static/eportal/js/txn_download.js`,
   `validateData`) allows only windows of six months or less that start after
   a date two years back. That is client-side only; the direct POST above
