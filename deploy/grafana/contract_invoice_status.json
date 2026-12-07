@@ -23,68 +23,54 @@
       "version": "1.0.0"
     }
   ],
-  "editable": true,
-  "schemaVersion": 39,
-  "uid": "cfc-contract-invoice-status",
-  "title": "Cash Flow Commander — Contract Invoice Status",
-  "description": "Screenshot-sized status of the contract invoices, with no amounts: one row per recent invoice, dated the 1st, with when it was paid and how many days it took or has been open.",
-  "tags": [
-    "cash-flow-commander",
-    "income",
-    "contract"
-  ],
-  "refresh": "",
-  "time": {
-    "from": "now-2y",
-    "to": "now"
-  },
-  "timepicker": {
-    "hidden": true
-  },
-  "templating": {
-    "list": []
-  },
   "annotations": {
-    "list": []
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
   },
-  "links": [],
+  "description": "Screenshot-sized status of the contract invoices, with no amounts: one row per recent invoice, dated the 1st, with when it was paid and how many days it took or has been open.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
   "graphTooltip": 0,
+  "liveNow": false,
   "panels": [
     {
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "${DS_CASH_FLOW_COMMANDER}"
       },
-      "id": 1,
-      "type": "stat",
-      "title": "",
       "description": "Open invoices are those with no deposit matched on the pairing board. Days count from the invoice date, the 1st of the month after the work month. Payment is due 60 days after the invoice.",
-      "gridPos": {
-        "h": 4,
-        "w": 12,
-        "x": 0,
-        "y": 0
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "${DS_CASH_FLOW_COMMANDER}"
-          },
-          "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "WITH occ AS (\n  SELECT o.id,\n         (date_trunc('month', MIN(s.active_from) OVER ()) + (ROW_NUMBER() OVER (ORDER BY o.due_date, o.id) - 1) * interval '1 month')::date AS work_month\n  FROM cash_flow_commander.expected_occurrences o\n  JOIN cash_flow_commander.expected_series s ON s.id = o.series_id\n  WHERE s.name ILIKE '%Contract Invoices' AND o.skipped_at IS NULL\n),\npaid AS (\n  SELECT m.occurrence_id, MAX(t.post_date) AS paid_on\n  FROM cash_flow_commander.expected_matches m\n  JOIN cash_flow_commander.transactions t\n    ON t.account_id = m.txn_account_id AND t.post_date = m.txn_post_date\n   AND t.description = m.txn_description AND t.amount = m.txn_amount AND t.occurrence = m.txn_occurrence\n  WHERE m.voided_at IS NULL\n  GROUP BY m.occurrence_id\n),\n-- Every invoice is dated the 1st of the month after the work month.\ninv AS (\n  SELECT o.work_month, (o.work_month + interval '1 month')::date AS invoiced_on, p.paid_on\n  FROM occ o LEFT JOIN paid p ON p.occurrence_id = o.id\n  WHERE (o.work_month + interval '1 month')::date <= CURRENT_DATE\n)\nSELECT COUNT(*) FILTER (WHERE paid_on IS NULL) AS \"Open invoices\",\n       COALESCE(MAX(CURRENT_DATE - invoiced_on) FILTER (WHERE paid_on IS NULL), 0) AS \"Oldest open invoice\",\n       COUNT(*) FILTER (WHERE paid_on IS NULL AND CURRENT_DATE - invoiced_on > 60) AS \"Past 60 days\"\nFROM inv",
-          "refId": "A"
-        }
-      ],
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "fixed",
-            "fixedColor": "text"
+            "fixedColor": "text",
+            "mode": "fixed"
           },
           "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
           "unit": "none"
         },
         "overrides": [
@@ -111,7 +97,7 @@
                   "steps": [
                     {
                       "color": "#73BF69",
-                      "value": null
+                      "value": 0
                     },
                     {
                       "color": "#FADE2A",
@@ -145,7 +131,7 @@
                   "steps": [
                     {
                       "color": "#73BF69",
-                      "value": null
+                      "value": 0
                     },
                     {
                       "color": "#F2495C",
@@ -158,11 +144,19 @@
           }
         ]
       },
+      "gridPos": {
+        "h": 4,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
       "options": {
         "colorMode": "value",
         "graphMode": "none",
         "justifyMode": "center",
         "orientation": "vertical",
+        "percentChangeColorMode": "standard",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -173,23 +167,8 @@
         "showPercentChange": false,
         "textMode": "value_and_name",
         "wideLayout": true
-      }
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "${DS_CASH_FLOW_COMMANDER}"
       },
-      "id": 2,
-      "type": "table",
-      "title": "Invoice status",
-      "description": "The six most recent invoices. Days is invoice date to payment for paid invoices, and invoice date to today for open ones: green 45 or less, yellow 46 to 60, red past the 60-day due date. Paid status follows the pairing board's matches. No amounts, so it can be shared as a screenshot.",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 4
-      },
+      "pluginVersion": "13.3.2",
       "targets": [
         {
           "datasource": {
@@ -199,22 +178,47 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH occ AS (\n  SELECT o.id,\n         (date_trunc('month', MIN(s.active_from) OVER ()) + (ROW_NUMBER() OVER (ORDER BY o.due_date, o.id) - 1) * interval '1 month')::date AS work_month\n  FROM cash_flow_commander.expected_occurrences o\n  JOIN cash_flow_commander.expected_series s ON s.id = o.series_id\n  WHERE s.name ILIKE '%Contract Invoices' AND o.skipped_at IS NULL\n),\npaid AS (\n  SELECT m.occurrence_id, MAX(t.post_date) AS paid_on\n  FROM cash_flow_commander.expected_matches m\n  JOIN cash_flow_commander.transactions t\n    ON t.account_id = m.txn_account_id AND t.post_date = m.txn_post_date\n   AND t.description = m.txn_description AND t.amount = m.txn_amount AND t.occurrence = m.txn_occurrence\n  WHERE m.voided_at IS NULL\n  GROUP BY m.occurrence_id\n),\n-- Every invoice is dated the 1st of the month after the work month.\ninv AS (\n  SELECT o.work_month, (o.work_month + interval '1 month')::date AS invoiced_on, p.paid_on\n  FROM occ o LEFT JOIN paid p ON p.occurrence_id = o.id\n  WHERE (o.work_month + interval '1 month')::date <= CURRENT_DATE\n)\nSELECT to_char(work_month, 'FMMonth YYYY') AS \"Work month\",\n       to_char(invoiced_on, 'Mon FMDD, YYYY') AS \"Invoiced\",\n       COALESCE(to_char(paid_on, 'Mon FMDD, YYYY'), '-') AS \"Paid\",\n       COALESCE(paid_on, CURRENT_DATE) - invoiced_on AS \"Days\",\n       CASE WHEN paid_on IS NOT NULL THEN 'Paid'\n            WHEN CURRENT_DATE - invoiced_on > 60 THEN 'Overdue'\n            ELSE 'Waiting' END AS \"Status\"\nFROM inv\nORDER BY work_month DESC\nLIMIT 6",
+          "rawSql": "WITH occ AS (\n  SELECT o.id,\n         (date_trunc('month', MIN(s.active_from) OVER ()) + (ROW_NUMBER() OVER (ORDER BY o.due_date, o.id) - 1) * interval '1 month')::date AS work_month\n  FROM cash_flow_commander.expected_occurrences o\n  JOIN cash_flow_commander.expected_series s ON s.id = o.series_id\n  WHERE s.name ILIKE '%Contract Invoices' AND o.skipped_at IS NULL\n),\npaid AS (\n  SELECT m.occurrence_id, MAX(t.post_date) AS paid_on\n  FROM cash_flow_commander.expected_matches m\n  JOIN cash_flow_commander.transactions t\n    ON t.account_id = m.txn_account_id AND t.post_date = m.txn_post_date\n   AND t.description = m.txn_description AND t.amount = m.txn_amount AND t.occurrence = m.txn_occurrence\n  WHERE m.voided_at IS NULL\n  GROUP BY m.occurrence_id\n),\n-- Every invoice is dated the 1st of the month after the work month.\ninv AS (\n  SELECT o.work_month, (o.work_month + interval '1 month')::date AS invoiced_on, p.paid_on\n  FROM occ o LEFT JOIN paid p ON p.occurrence_id = o.id\n  WHERE (o.work_month + interval '1 month')::date <= CURRENT_DATE\n)\nSELECT COUNT(*) FILTER (WHERE paid_on IS NULL) AS \"Open invoices\",\n       COALESCE(MAX(CURRENT_DATE - invoiced_on) FILTER (WHERE paid_on IS NULL), 0) AS \"Oldest open invoice\",\n       COUNT(*) FILTER (WHERE paid_on IS NULL AND CURRENT_DATE - invoiced_on > 60) AS \"Past 60 days\"\nFROM inv",
           "refId": "A"
         }
       ],
+      "title": "",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "The fifteen most recent invoices. Days is invoice date to payment for paid invoices, and invoice date to today for open ones: green 45 or less, yellow 46 to 60, red past the 60-day due date. Paid status follows the pairing board's matches. No amounts, so it can be shared as a screenshot.",
       "fieldConfig": {
         "defaults": {
+          "color": {
+            "fixedColor": "text",
+            "mode": "fixed"
+          },
           "custom": {
             "align": "left",
             "cellOptions": {
               "type": "auto"
             },
+            "footer": {
+              "reducers": []
+            },
             "inspect": false
           },
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "text"
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
           }
         },
         "overrides": [
@@ -227,8 +231,8 @@
               {
                 "id": "custom.cellOptions",
                 "value": {
-                  "type": "gauge",
                   "mode": "basic",
+                  "type": "gauge",
                   "valueDisplayMode": "text"
                 }
               },
@@ -257,7 +261,7 @@
                   "steps": [
                     {
                       "color": "#73BF69",
-                      "value": null
+                      "value": 0
                     },
                     {
                       "color": "#FADE2A",
@@ -285,8 +289,8 @@
               {
                 "id": "custom.cellOptions",
                 "value": {
-                  "type": "color-background",
-                  "mode": "basic"
+                  "mode": "basic",
+                  "type": "color-background"
                 }
               },
               {
@@ -301,8 +305,11 @@
                 "id": "mappings",
                 "value": [
                   {
-                    "type": "value",
                     "options": {
+                      "Overdue": {
+                        "color": "#F2495C",
+                        "index": 2
+                      },
                       "Paid": {
                         "color": "#73BF69",
                         "index": 0
@@ -310,12 +317,9 @@
                       "Waiting": {
                         "color": "#5794F2",
                         "index": 1
-                      },
-                      "Overdue": {
-                        "color": "#F2495C",
-                        "index": 2
                       }
-                    }
+                    },
+                    "type": "value"
                   }
                 ]
               }
@@ -335,19 +339,83 @@
           }
         ]
       },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 4
+      },
+      "id": 2,
       "options": {
         "cellHeight": "md",
         "showHeader": true,
-        "footer": {
-          "show": false,
-          "reducer": [
-            "sum"
-          ],
-          "fields": ""
-        },
-        "sortBy": []
-      }
+        "sortBy": [],
+        "zebraStriping": false
+      },
+      "pluginVersion": "13.3.2",
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH occ AS (\n  SELECT o.id,\n         (date_trunc('month', MIN(s.active_from) OVER ()) + (ROW_NUMBER() OVER (ORDER BY o.due_date, o.id) - 1) * interval '1 month')::date AS work_month\n  FROM cash_flow_commander.expected_occurrences o\n  JOIN cash_flow_commander.expected_series s ON s.id = o.series_id\n  WHERE s.name ILIKE '%Contract Invoices' AND o.skipped_at IS NULL\n),\npaid AS (\n  SELECT m.occurrence_id, MAX(t.post_date) AS paid_on\n  FROM cash_flow_commander.expected_matches m\n  JOIN cash_flow_commander.transactions t\n    ON t.account_id = m.txn_account_id AND t.post_date = m.txn_post_date\n   AND t.description = m.txn_description AND t.amount = m.txn_amount AND t.occurrence = m.txn_occurrence\n  WHERE m.voided_at IS NULL\n  GROUP BY m.occurrence_id\n),\n-- Every invoice is dated the 1st of the month after the work month.\ninv AS (\n  SELECT o.work_month, (o.work_month + interval '1 month')::date AS invoiced_on, p.paid_on\n  FROM occ o LEFT JOIN paid p ON p.occurrence_id = o.id\n  WHERE (o.work_month + interval '1 month')::date <= CURRENT_DATE\n)\nSELECT to_char(work_month, 'FMMonth YYYY') AS \"Work month\",\n       to_char(invoiced_on, 'Mon FMDD, YYYY') AS \"Invoiced\",\n       COALESCE(to_char(paid_on, 'Mon FMDD, YYYY'), '-') AS \"Paid\",\n       COALESCE(paid_on, CURRENT_DATE) - invoiced_on AS \"Days\",\n       CASE WHEN paid_on IS NOT NULL THEN 'Paid'\n            WHEN CURRENT_DATE - invoiced_on > 60 THEN 'Overdue'\n            ELSE 'Waiting' END AS \"Status\"\nFROM inv\nORDER BY work_month DESC\nLIMIT 15",
+          "refId": "A",
+          "sql": {
+            "columns": [
+              {
+                "parameters": [],
+                "type": "function"
+              }
+            ],
+            "groupBy": [
+              {
+                "property": {
+                  "type": "string"
+                },
+                "type": "groupBy"
+              }
+            ],
+            "limit": 50
+          }
+        }
+      ],
+      "title": "Invoice status",
+      "type": "table"
     }
   ],
-  "version": 1
+  "preload": false,
+  "refresh": "",
+  "schemaVersion": 42,
+  "tags": [
+    "cash-flow-commander",
+    "income",
+    "contract"
+  ],
+  "time": {
+    "from": "now-2y",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true,
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m",
+      "15m",
+      "30m",
+      "1h",
+      "2h",
+      "1d"
+    ]
+  },
+  "timezone": "browser",
+  "title": "Cash Flow Commander \u2014 Contract Invoice Status",
+  "uid": "cfc-contract-invoice-status",
+  "version": 3
 }
