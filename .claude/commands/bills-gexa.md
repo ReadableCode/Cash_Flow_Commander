@@ -164,8 +164,18 @@ The plan capture, as first observed 2026-09-30:
 - `IsEligibleForRenew` turned from `"False"` to `"True"` between the
   2026-10-28 and 2026-12-04 captures, about nine months before the contract
   end, with `RenewedPlan` still null and every plan term unchanged. It is not
-  a plan change and does not by itself call for fetching the label; what the
-  portal offers once it is true was not looked at.
+  a plan change and does not by itself call for fetching the label.
+- What the portal offers once it is true (read 2026-12-04, not captured):
+  `GET /PlansServices/RenewStatus?CustomerAccountId={id}` answers
+  `RenewFlag`/`IsRenewed`, and
+  `GET /PlansServices/RenewalProducts?Customer_Account_Id={id}&ActiveUsage=1000`
+  lists the offers (`RenewalProducts`), each starting the day after the
+  contract ends (`Contract_StartDate`), with the energy charge in `UnitRate`,
+  the terms in `PricePlanScript` and its own `EFLLink`; its `EFL_Rate*` fields
+  are zero. Call those GETs directly: loading the Renewal Offers page POSTs
+  `Renew_Disposition`, and choosing an offer POSTs `InsertPartialRenewal`.
+  The offers and their pricing are in
+  personal_credentials/notes/electricity_plan.md.
 - A second capture on the same day has the same filename and different bytes,
   so it is a collision under section 4 and goes to `_to_delete/`.
 - `RenewedPlan` was null. Its shape once a renewal is signed is unknown; the
