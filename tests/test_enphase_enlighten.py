@@ -152,6 +152,24 @@ def test_populated_extra_channel_raises() -> None:
         enphase_enlighten.parse_daily_energy_json(_payload([day]), CTX)
 
 
+@pytest.mark.parametrize("channel", ["ev_bidi_charge", "ev_bidi_discharge", "a_channel_enphase_adds_later"])
+def test_any_populated_array_but_production_raises(channel: str) -> None:
+    """A channel missing from the known list must still stop the parse."""
+    day = _day(NORMAL_START, [100])
+    day[channel] = [7]
+
+    with pytest.raises(ValueError, match=f"non-production channels are populated \\({channel}\\)"):
+        enphase_enlighten.parse_daily_energy_json(_payload([day]), CTX)
+
+
+def test_metadata_objects_do_not_trip_the_channel_guard() -> None:
+    """grid_changes and totals are objects, not channels."""
+    day = _day(NORMAL_START, [100])
+    day["grid_changes"] = {"some": "value"}
+
+    assert enphase_enlighten.parse_daily_energy_json(_payload([day]), CTX)
+
+
 def test_unexpected_interval_length_raises() -> None:
     """An unrecognized granularity must not be mislabeled as 15min."""
     with pytest.raises(ValueError, match="unexpected interval_length"):

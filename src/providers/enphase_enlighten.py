@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 # %%
 # Constants #
 
-PARSER_VERSION = "enphase-production/1.1.0"
+PARSER_VERSION = "enphase-production/1.2.0"
 
 # The site's local zone. Enlighten keys its daily rollup by local calendar
 # date, so deciding which rollup is the capture's own day needs it.
@@ -36,7 +36,10 @@ _GRANULARITY_BY_INTERVAL_SECONDS = {
 }
 
 # Energy channels Enphase ships in every stats entry alongside 'production'.
-# All empty on a production-only site; see _reject_populated_extra_channels.
+# All empty on a production-only site; see _reject_populated_extra_channels,
+# which rejects ANY populated array but 'production', so a channel Enphase adds
+# later (as the ev_bidi pair appeared by 2026-12-04) is caught without being
+# listed here first. This list records the ones seen.
 _NON_PRODUCTION_CHANNELS = (
     "consumption",
     "generator",
@@ -53,6 +56,8 @@ _NON_PRODUCTION_CHANNELS = (
     "generator_grid",
     "battery_home",
     "battery_grid",
+    "ev_bidi_charge",
+    "ev_bidi_discharge",
 )
 
 
@@ -86,8 +91,8 @@ def _reject_populated_extra_channels(day: dict[str, Any]) -> None:
     """
     populated = sorted(
         name
-        for name in _NON_PRODUCTION_CHANNELS
-        if isinstance(day.get(name), list) and day[name]
+        for name, value in day.items()
+        if name != "production" and isinstance(value, list) and value
     )
     if populated:
         raise ValueError(

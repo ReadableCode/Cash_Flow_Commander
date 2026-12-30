@@ -220,3 +220,16 @@ def test_account_id_resolves_from_provider_config() -> None:
 def test_missing_account_number_is_none_never_invented(config: dict[str, Any]) -> None:
     """An absent id must surface as None rather than a fabricated value."""
     assert coverage.account_id_for_provider("p", config) is None
+
+
+def test_day_rows_are_counted_on_their_utc_date() -> None:
+    """A day rollup stored at UTC midnight must not land on the previous local day."""
+    assert coverage.bucket_zone("day", "America/Chicago") == "UTC"
+
+
+def test_sub_day_rows_are_counted_on_the_local_date() -> None:
+    for granularity in ("15min", "hour"):
+        assert coverage.bucket_zone(granularity, "America/Chicago") == "America/Chicago"
+
+
+# %%

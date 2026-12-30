@@ -117,6 +117,18 @@ def series_keys(
         return [tuple(row) for row in conn.execute(stmt)]
 
 
+def bucket_zone(granularity: str, tz: str) -> str:
+    """The zone whose calendar date a series' rows are counted under.
+
+    Readings finer than a day are instants, counted on the site-local date.
+    A `day` row is a calendar date already, stored at midnight UTC of the date
+    it describes (the Enphase rollup). Read in the site zone that midnight
+    falls on the previous evening, which reported the whole series one day
+    early (seen 2026-12-30: "covered .. 2026-12-28" with the 12-29 row held).
+    """
+    return "UTC" if granularity == "day" else tz
+
+
 def daily_counts(
     engine: Engine, account_id: str, granularity: str, metric: str, tz: str
 ) -> list[tuple[datetime.date, int]]:
@@ -124,9 +136,10 @@ def daily_counts(
 
     Bucketing uses the site-local date, not UTC: a gap means "a day with no
     readings" in the sense a person means it, and UTC bucketing would split
-    every local day across two buckets for a US site.
+    every local day across two buckets for a US site. A `day` row is the
+    exception (see bucket_zone).
     """
-    local_ts = func.timezone(tz, db.usage_intervals.c.ts)
+    local_ts = func.timezone(bucket_zone(granularity, tz), db.usage_intervals.c.ts)
     local_day = func.date(local_ts).label("local_day")
     stmt = (
         select(local_day, func.count().label("readings"))
