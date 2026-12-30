@@ -59,11 +59,10 @@ Then, on every run:
 As last observed 2026-10-21.
 
 The browser session is the user's real Chrome, personal profile, per the repo
-`CLAUDE.md`: enumerate the tabs on `voya.com` first and close all but one, by
-URL match in reverse index order, and verify by count. Open with
-`open -na "Google Chrome" --args --profile-directory=<personal dir> <url>` and
-drive with `execute <tab> javascript` (AppleScript, as in
-`transactions-chase.md` section 1), finding the tab by URL match every call.
+`CLAUDE.md`, driven through `src/chrome_tab.py` as in `transactions-chase.md`
+section 1: `close --host voya.com`, then `open --profile <personal dir> --url
+<url>`, then `js` / `poll --window <W> --tab <T> --host voya.com` with the ids
+it printed.
 
 - Login URL: `https://my.voya.com/`, which redirects to
   `login.voya.com/voyassoui/index.html#/login-pweb`.
@@ -251,7 +250,10 @@ to `_to_delete/`, anomalies.
 - [ ] `uv run python src/downloads.py leftovers --provider voya` exits 0
       (prints nothing)
 - [ ] the newest statement's ending balance matches the portal's statement
-      page, and the snapshot's balance matches the dashboard
+      page, and the snapshot's balance matches the dashboard. The statements page
+      lists periods and links only, no balances (2026-12-30), so check that its
+      newest period is the newest held statement and read the ending balance
+      from that held PDF (`Account Balance on <period end>`).
 - [ ] summed statement contributions equal the activity CSV's summed
       `Contribution` rows over the same quarters
 - [ ] `grafana_sync.py verify cfc-retirement` passes

@@ -56,10 +56,12 @@ As last observed 2026-09-28.
   code by text or email.
 - Open the portal in the user's PERSONAL Chrome profile, never with
   `open location`: `open -na "Google Chrome" --args --profile-directory=<personal dir> <url>`
-  (directory name from the `notes` of providers.local.yaml). Drive it over
-  AppleScript as described in `transactions-chase.md` section 1.
-- **First enumerate the tabs on this portal's domain and keep exactly one**,
-  closing extras by URL match in reverse index order and verifying by count.
+  (directory name from the `notes` of providers.local.yaml). Drive it through
+  `src/chrome_tab.py` as described in `transactions-chase.md` section 1:
+  `close --host`, `open --profile <dir> --url <url>`, then `js` / `poll` with
+  the window id, tab id and host it printed.
+- **First close every tab on this portal's domain** (`chrome_tab.py close
+  --host`, which verifies none is left), so exactly one is open after `open`.
 - The user signs in themselves — never type, store, or echo credentials. On
   2026-09-28 the email field came up empty, so there was nothing for a script to
   submit anyway: leave the tab on the form and ask the user to sign in.
@@ -68,6 +70,13 @@ As last observed 2026-09-28.
   one-time code plus a new password). The identity and password steps belong
   to the user.
 - Decline marketing modals and offers. Never change an account setting.
+- Since the account became eligible to renew, the dashboard carries an
+  `It's time to renew your plan!` banner under the account line and a
+  `Your Proposed Renewal Plan` card (seen 2026-12-30: Gexa Solar Buyback
+  Preferred 12+, 18.0 cents at 1000 kWh, new term 9/5/2027 to 9/4/2028) whose
+  PLAN DETAILS panel holds the re-enrollment authorization text. Leave both
+  alone: they lead to the renewal flow that section 2 says not to load or
+  drive. Neither blocks the dashboard or the captures.
 - **Never enroll in, change, or drive Auto Pay.** The payment-accounts page
   renders inside a cross-origin frame on a separate payment origin, so a script
   in the portal tab cannot read it at all, including which card or bank account
@@ -161,6 +170,10 @@ The plan capture, as first observed 2026-09-30:
   12.9), with the energy charge, fee, contract dates and `EFLLink` unchanged
   and the label differing from the held one only in its `LogID` digits. That
   is the same plan too.
+  Observed 2026-12-30: the same four fields each fell by 0.4 (12.9 to 12.5
+  at 500 kWh) against the 2026-12-04 capture, with `LogID`, `EFLLink` and
+  every other field unchanged, and the published Oncor fixed charge still
+  $4.06. Same plan; no label fetched.
 - `IsEligibleForRenew` turned from `"False"` to `"True"` between the
   2026-10-28 and 2026-12-04 captures, about nine months before the contract
   end, with `RenewedPlan` still null and every plan term unchanged. It is not
@@ -186,7 +199,8 @@ The plan capture, as first observed 2026-09-30:
      honoured, clamped, or capped at some row count could not be tested.
      Probe it live once a year of invoices exists, and check whether asking
      for more than the portal keeps fails loudly or truncates silently.
-     2026-12-04: noofMonths=60 returned all three invoices issued so far. -->
+     2026-12-04: noofMonths=60 returned all three invoices issued so far.
+     2026-12-30: it returned all four. -->
 
 <!-- TODO: payments. `GET /Payments/Payments?noofMonths={N}` answered 204
      (no payments yet) on 2026-09-28, so its payload shape is unknown. No

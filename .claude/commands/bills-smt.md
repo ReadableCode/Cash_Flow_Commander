@@ -68,10 +68,12 @@ As last observed 2026-09-16.
 - Auth type: user id and password.
 - Open the portal in the user's PERSONAL Chrome profile, never with
   `open location`: `open -na "Google Chrome" --args --profile-directory=<personal dir> <url>`
-  (directory name from the `notes` of providers.local.yaml). Drive it over
-  AppleScript as described in `transactions-chase.md` section 1.
-- **First enumerate the tabs on this portal's domain and keep exactly one**,
-  closing extras by URL match in reverse index order and verifying by count.
+  (directory name from the `notes` of providers.local.yaml). Drive it through
+  `src/chrome_tab.py` as described in `transactions-chase.md` section 1:
+  `close --host`, `open --profile <dir> --url <url>`, then `js` / `poll` with
+  the window id, tab id and host it printed.
+- **First close every tab on this portal's domain** (`chrome_tab.py close
+  --host`, which verifies none is left), so exactly one is open after `open`.
 - Chrome autofills the credentials. **Ask the user before clicking Login.**
   Never type, store, or echo credentials.
 - The dashboard shows `ESIID` and `Meter Number`. Confirm the ESIID matches
@@ -92,7 +94,8 @@ As last observed 2026-09-16.
   latest published. The site runs **one to two days in arrears** (two on
   2026-09-11, one on 2026-09-16: the dashboard's "Latest End of Day Read" was
   09/15 and the export carried 09/15 in full; two again on 2026-09-30 and on
-  2026-12-04, when the latest read was 12/02), so do
+  2026-12-04, when the latest read was 12/02; one on 2026-12-30, when both
+  fields defaulted to 12/29 and the export carried 12/29 in full), so do
   not ask for today.
 - Clicking or setting either date field opens a calendar overlay that **covers
   the "Export My Report" button**. Press Escape or click neutral page space
@@ -108,7 +111,8 @@ As last observed 2026-09-16.
   whether something still covers it. The button sits below the fold in a
   small window (2026-09-30, 960 x 929 viewport), where `elementFromPoint`
   returns `null` and says nothing either way: `scrollIntoView({block:'center'})`
-  on the button first, then test. It has no id; find it by its text among
+  on the button first, then test. That worked unchanged in a window about
+  480 px wide (2026-12-30). It has no id; find it by its text among
   `button` elements (class `btn meter-search-button`), and confirm exactly one
   matches before clicking.
 - **Export My Report** downloads immediately. There is no queue, no email, and

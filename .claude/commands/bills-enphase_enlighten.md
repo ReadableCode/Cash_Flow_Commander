@@ -101,16 +101,26 @@ in `$ARGUMENTS` is always safe — it costs one request.
 - Open the portal in the user's Chrome (Claude-in-Chrome). The browser autofills credentials —
   **ask the user before clicking Log In.**
 - **Personal Chrome profile only, opened explicitly.** Without Claude in Chrome, drive the
-  real Chrome over AppleScript as in `transactions-chase.md` section 1, opening with
-  `open -na "Google Chrome" --args --profile-directory=<personal dir> <url>` (directory name
-  from the user's local notes, never here). Never `tell app "Google Chrome" to open location`:
-  it lands in whichever window is frontmost, which can be a work profile.
+  real Chrome through `src/chrome_tab.py` as in `transactions-chase.md` section 1:
+  `close --host enphaseenergy.com`, `open --profile <personal dir> --url <url>` (directory name
+  from the user's local notes, never here), then `js` / `poll` with the ids it printed. Never
+  `tell app "Google Chrome" to open location`: it lands in whichever window is frontmost.
 - **AppleScript `execute <tab> javascript` does not wait for a promise** (proven 2026-09-30 for
   all three captures). Start the fetch-and-save as an async function that records each step's
   status and byte count on a `window` variable and sets a done flag, return at once, then poll
-  that variable with further `execute` calls. Save `await r.arrayBuffer()` into the `Blob` so
+  that variable with `chrome_tab.py poll`. Save `await r.arrayBuffer()` into the `Blob` so
   the bytes are the server's. Three `Blob` + `a.download` saves 1.5 s apart all landed, with no
   "download multiple files" prompt and without the window being brought to front.
+- **Address the tab so `execute` cannot land elsewhere, and guard the script anyway**
+  (2026-12-30, with other portal agents' windows open). Both `repeat with t in tabs of w`
+  and `set tt to tab id X of window id Y` then `execute tt javascript ...` ran the script in
+  *other* windows' pages (Citi, Elan): their `/pv/systems/...` fetches came back as that site's
+  HTML error page with status 200, and the `a.download` saved it under the Enphase name.
+  `tell window id W to tell tab id T to execute javascript js` hit the right tab every
+  time, and `src/chrome_tab.py js` now does exactly that, with the hostname guard built in.
+  Only save a body when `r.status === 200`, `!r.redirected` and it starts with `{`.
+  A capture of a few hundred bytes (the "Internal Error" page is 562) is one of these, not
+  data.
 - A privacy/cookie consent modal appears on first load. Choose **Reject All** — never Accept.
   Decline app-install banners and battery/upgrade marketing. Do not change system settings.
 - Auth is a browser session cookie, so all calls run from the logged-in page context via
@@ -180,6 +190,11 @@ restated recent intervals. Over-capturing is free; the raw store dedups by sha25
 `stats[].` carries the full Enphase channel schema — `consumption`, `import`, `export`,
 `grid_home`, `solar_home`, `solar_grid`, `battery_*`, `generator_*` — but on a
 production-only site **every one of them is an empty array**. Only `production` is populated.
+
+Observed 2026-12-30: captures since 2026-12-04 also carry `ev_bidi_charge` and
+`ev_bidi_discharge`, both empty on every day. Earlier captures had neither key. The parser
+(1.2.0) now raises on ANY populated array but `production`, listed or not, so a channel Enphase
+adds later stops the parse too.
 
 Do not mistake the schema for data. If any of those arrays ever comes back non-empty, consumption
 CTs or a battery have been added: say so in the run report, because the derivation in
@@ -325,7 +340,9 @@ the reconciliation against the electricity provider. Verify:
 - [ ] `parse_raw.py` reports zero errored and zero `no_parser` (the `api_system_today`
       capture parses `ok` with no rows)
 - [ ] `coverage.py` re-run shows the fetched window now covered, no new thin days, and no new
-      persistent gaps beyond the three known ones
+      persistent gaps beyond the three known ones. Coverage counts the `day` series by its
+      UTC date, the date each rollup row is stamped with (until 2026-12-30 it used local time
+      and reported the series one day early).
 - [ ] interval counts per day are only ever 92 / 96 / 100, and the off-96 days land on DST
       transition dates
 - [ ] a spot-checked day's `totals.production` matches what Enlighten's own UI shows for that

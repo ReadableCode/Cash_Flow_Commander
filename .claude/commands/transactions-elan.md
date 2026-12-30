@@ -74,8 +74,8 @@ backfill plan look like a 2-month refresh.
   `/digital/servicing/pcsp-dashboard/partner-account-dashboard`).
 - **Before opening the portal, sweep Chrome for existing tabs on the same
   domain and close all but one (or all, then open fresh).** Do this FIRST,
-  not after noticing trouble: AppleScript finds tabs by URL match, and
-  duplicate same-site tabs make every subsequent call ambiguous — plus two
+  not after noticing trouble (`src/chrome_tab.py close --host <portal host>`):
+  duplicate same-site tabs make `find` ambiguous — plus two
   tabs sharing a session can log both out when one idles into timeout.
   Verify exactly one tab remains by counting, not by assuming the close
   landed.
@@ -84,18 +84,17 @@ backfill plan look like a 2-month refresh.
   don't autofill, which forces manual credential entry — the user will reject
   that. Two pathways that work:
   - **Claude in Chrome**, when its tools are available in the session.
-  - **AppleScript on macOS**, when they are not: open the page in the
-    user's PERSONAL profile explicitly —
-    `open -na "Google Chrome" --args --profile-directory=<personal dir> <url>`
-    (the directory name is in the user's local notes, never here) — then drive
-    it with `execute <tab> javascript "..."`. Never `tell app "Google Chrome"
-    to open location`: that lands in whichever window is frontmost, which can
-    be a work profile. It happened 2026-09-24; the tell is Chrome refusing
-    JavaScript from Apple Events because that profile never had the toggle
-    set. If it happens, close that tab and reopen in the right profile. Requires the one-time toggle
-    **View → Developer → Allow JavaScript from Apple Events** in Chrome (have
-    the user click it) plus macOS Automation consent on first use. Find the tab
-    by URL match on every call — never by index, tabs move.
+  - **AppleScript on macOS**, when they are not, always through
+    `src/chrome_tab.py` as `transactions-chase.md` section 1 describes:
+    `close --host`, then `open --profile <personal dir> --url <url>` (the
+    directory name is in the user's local notes, never here), then `js` or
+    `poll` with the window id, tab id and host it printed. Never hand-written
+    AppleScript, never `tell app "Google Chrome" to open location`: it lands
+    in whichever window is frontmost, which can be a work profile (seen
+    2026-09-24 on the Elan run, where Chrome then refused JavaScript from
+    Apple Events because that profile never had the toggle set). Requires the
+    one-time toggle **View → Developer → Allow JavaScript from Apple Events**
+    plus macOS Automation consent on first use.
   - **Off macOS** (Windows or Linux), neither AppleScript nor any osascript
     equivalent exists. If Claude in Chrome is not in the session, stop and say
     so rather than improvising an automation profile — a fresh profile has no
@@ -434,7 +433,11 @@ transactions upserted, and any popup or flow change you had to work around.
 - [ ] re-run `parse_raw.py --status all` → same row count in `transactions`
       (reprocessing must be idempotent)
 - [ ] a spot-checked month's transaction count and net total match what the
-      Elan UI shows for that account and period
+      Elan UI shows for that account and period. As seen 2026-12-30 (January
+      2026, 21 rows, matched): the Search list shows purchases unsigned and
+      payments with a minus, the reverse of the CSV and `transactions`, and
+      pages at 20 rows behind "View more transactions"; load every page and
+      flip the UI's signs before comparing
 - [ ] sign spot-check: payments/credits land POSITIVE in `transactions`
       (money in), charges negative — an account with zero rows in one
       direction means the sign projection is wrong (Citi shipped that way

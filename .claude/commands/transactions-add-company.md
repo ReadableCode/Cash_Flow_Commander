@@ -171,11 +171,13 @@ If accepted, with the user:
    explicitly with
    `open -na "Google Chrome" --args --profile-directory=<personal dir> <url>`
    (directory name from the user's local notes, never in a command file),
-   then `execute <tab> javascript "..."` (needs the one-time **View →
-   Developer → Allow JavaScript from Apple Events** toggle plus Automation
-   consent). Never `tell app "Google Chrome" to open location`: it lands in
-   whichever window is frontmost, which can be a work profile. Find the tab by
-   URL match on every call, never by index.
+   then drive it only through `src/chrome_tab.py` (`close`, `open`, `js`,
+   `poll`, as `transactions-chase.md` section 1 describes; needs the one-time
+   **View → Developer → Allow JavaScript from Apple Events** toggle plus
+   Automation consent). Never `tell app "Google Chrome" to open location`: it
+   lands in whichever window is frontmost, which can be a work profile. Never
+   hand-written AppleScript: the helper addresses a tab by window id and tab
+   id and guards every script on the portal's hostname.
 2. The user signs in themselves — never type, store, or echo credentials, and
    never read them out of the password manager. Hand control over for MFA and
    wait; accept "remember this device" if offered. Keep exactly **one**

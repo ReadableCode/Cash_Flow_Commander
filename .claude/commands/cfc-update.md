@@ -53,19 +53,26 @@ machine-specific path here.
 For each provider, read section 1 of its command for the login URL and the
 portal's sign-in quirks. Then, one portal at a time:
 
-1. **Enumerate the tabs on that portal's domain and close all of them**, by URL
-   match in reverse index order, and verify by count that none is left.
+1. **Close every tab on that portal's domain**:
+   `uv run python src/chrome_tab.py close --host <portal host>`, which exits 1
+   unless none is left.
 2. Open the portal in a **new window** of the personal profile:
-   `open -na "Google Chrome" --args --profile-directory=<personal dir> --new-window <url>`.
-   Never `open location`.
-3. Verify by count that exactly one tab is on that domain.
+   `uv run python src/chrome_tab.py open --profile <personal dir> --url <url>`.
+   It prints `<window id> <tab id>` once exactly one tab is on the domain, and
+   exits 1 otherwise. Never `open location`.
 
-Then arrange the windows so that none is fully covered by another (set each
-window's `bounds` to a cell of a grid on one screen). Chrome slows scripts and
+Then arrange the windows so that none is fully covered by another:
+`uv run python src/chrome_tab.py tile --windows <W> <W> ...` sets them to a
+grid on the main screen, four columns by default. Chrome slows scripts and
 timers in a tab it considers hidden, and a covered or minimised window counts
 as hidden. The agents never activate, move or resize a window after this.
+Record each portal's window id and tab id as `open` printed them: the agent
+brief names them. Before launching, `uv run python src/chrome_tab.py list`
+confirms them (a portal may have redirected to another subdomain; the host
+match covers that).
 
-A tiled window is narrow (960 px wide with seven on one screen). A portal can
+A tiled window is narrow (480 px wide with seven four across on a 1920 px
+screen, as of 2026-12-30). A portal can
 switch to its compact layout at that width and hide the controls its command
 names, and a button can sit below the fold. Each command records what its
 portal does; an agent that meets a new case writes it there.
@@ -103,10 +110,16 @@ Give each agent this brief, filled in for its provider:
 > `.claude/commands/<command file>` in full and follow it from its start
 > through its filing section, with these changes:
 >
-> 1. **The tab is already open and signed in**, in its own window. Find it by
->    URL match on every call. Do not open another tab or window for this
->    portal. Do not touch any other tab or window, and do not activate, move or
->    resize any window: other agents are working in them.
+> 1. **The tab is already open and signed in**, in its own window: window id
+>    `<window id>`, tab id `<tab id>`, host `<portal host>`. Drive it only with
+>    `uv run python src/chrome_tab.py js` (or `poll`) `--window <window id>
+>    --tab <tab id> --host <portal host>`, never with hand-written AppleScript:
+>    it runs nothing unless the tab is on that host. Skip the command's own
+>    step of closing and opening the portal's tabs. Do not open another tab or
+>    window for this portal. Do not touch any other tab or window, and do not
+>    activate, move or resize any window: other agents are working in them.
+>    Keep any script file in `<scratchpad>/<slug>/`, nowhere else in the
+>    scratchpad: the other agents write files with the same names.
 > 2. **If the portal is not signed in, or the session dies, stop and report.**
 >    Do not wait for a sign-in and never type credentials. Re-navigate once
 >    first where the command says a transient error is normal.
@@ -235,6 +248,23 @@ to re-pair; any leftover in the download folder; anything an agent put in a
   Reading the database to check is now stated as part of the run (section 0).
 - The first electricity provider, whose service ended 2026-09-03, had nothing
   new on two runs running and was marked settled.
+
+2026-12-30, the third run, eight providers (seven portals and the mailbox):
+
+- No portal tab was open and all seven needed a sign-in; once the user had
+  signed in, all eight agents were launched at once and every one filed.
+- The agents shared one scratch folder, wrote helper scripts with the same
+  names (`js.sh`, `b.js`) and ran each other's. Separately, tab lookups by
+  index or by URL match from a shared helper reached other portals' tabs:
+  read-only page reads ran in the Citi and Elan tabs, and the Enphase capture
+  fetched its API paths inside the Elan tab and saved those error pages as
+  its captures (moved to its `_to_delete/`; the real capture was redone).
+  `tell window id W to tell tab id T` with a hostname guard hit the right tab
+  every time. That is now `src/chrome_tab.py`, the only way the commands
+  drive Chrome, and the brief names the ids, the host and a folder per agent.
+- The checks that need a live tab (the Chase website comparison, the Citi and
+  Elan UI spot checks, the Enlighten and Voya portal checks) ran after
+  landing as read-only agents, one per portal, under the same tab rules.
 
 To try a change to this command on less than everything, name the portals:
 `/cfc-update elan citi`.

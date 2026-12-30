@@ -81,16 +81,29 @@ Two planner behaviors that look wrong and are not:
   will reject that. Two pathways that work:
   - **Claude in Chrome**, when its tools are available in the session.
   - **AppleScript on macOS**, when they are not (proven 2026-08-22 for a full
-    31-window backfill): open the page in the user's PERSONAL profile
-    explicitly —
-    `open -na "Google Chrome" --args --profile-directory=<personal dir> <url>`
-    (the directory name is in the user's local notes, never here) — then drive
-    it with `execute <tab> javascript "..."`. Never `tell app "Google Chrome"
-    to open location`: it lands in whichever window is frontmost, which can be
-    a work profile (seen 2026-09-24 on the Elan run). Requires the one-time toggle
-    **View → Developer → Allow JavaScript from Apple Events** in Chrome (have
-    the user click it) plus macOS Automation consent on first use. Find the tab
-    by URL match on every call — never by index, tabs move.
+    31-window backfill), always through `src/chrome_tab.py`, never hand-written
+    AppleScript:
+    - `uv run python src/chrome_tab.py close --host <portal host>` closes every
+      tab already on the portal and verifies none is left.
+    - `uv run python src/chrome_tab.py open --profile <personal dir> --url <url>`
+      opens it in a new window of the PERSONAL profile (the directory name is in
+      the user's local notes, never here) and prints `<window id> <tab id>`.
+      Later, `find --host <portal host>` prints the same for the one tab there.
+    - `uv run python src/chrome_tab.py js --window <W> --tab <T> --host <portal host> --file <script.js>`
+      (or `--code '...'`) runs a script in exactly that tab and prints the value
+      of its last statement; `poll` with the same arguments waits for an async
+      result recorded on a `window.` property.
+    The window and tab ids never change or move, unlike indexes and "first tab
+    whose URL ...", and every script runs behind a hostname guard: on any other
+    page it does nothing and the call exits 3. On 2026-12-30, with several
+    portal agents at once, hand-written index and URL-match lookups ran scripts
+    in other portals' signed-in tabs. Keep any `.js` file in a scratch folder of
+    your own run (`<scratchpad>/<provider slug>/`), never a shared one. Never
+    `tell app "Google Chrome" to open location`: it lands in whichever window
+    is frontmost, which can be a work profile (seen 2026-09-24 on the Elan
+    run). Requires the one-time toggle **View → Developer → Allow JavaScript
+    from Apple Events** in Chrome (have the user click it) plus macOS
+    Automation consent on first use.
   - **Off macOS** (Windows or Linux), neither AppleScript nor any osascript
     equivalent exists. If Claude in Chrome is not in the session, stop and say
     so rather than improvising an automation profile — a fresh profile has no
@@ -570,7 +583,7 @@ step to hand to the user.
 ### 7.1 Compare against the Chase website (as last done 2026-10-13)
 
 Read the account activity pages in the same signed-in tab, by AppleScript
-`execute ... javascript` as in §1, and compare against `transactions` joined to
+`src/chrome_tab.py js` as in §1, and compare against `transactions` joined to
 `raw_documents` on `provider = 'chase'`. The database side has no provider
 column on `transactions`; the join is what scopes it.
 
@@ -636,6 +649,21 @@ column on `transactions`; the join is what scopes it.
 - Compare the newest statement and `Activity since last statement`. Database
   side: `post_date` between the cycle's start and end, and after the end for
   the since-last-statement view.
+
+**Seen 2026-12-30 (all matched).** These differed from the notes above:
+
+- In a narrow tab (480 px wide) Chase renders the mobile layout on both bank
+  and card pages. Each transaction is its own `<table>`, with id
+  `ACTIVITY-dataTableId-subtable-<n>` (posted) or `PENDING-dataTableId-...`,
+  and its rows are label/value pairs of `td`s: `Date`, `Description`, `Type`
+  (bank) or `Category` (card), `Amount`, `Balance` (bank), then `Action`.
+  There is no `th` date and no per-row cell count to go by. Read by label,
+  and tell pending from posted by the table id prefix. Do not resize the
+  window to get the wide layout; parse what renders.
+- The account buttons on `#/dashboard/overview` now carry the internal id:
+  `accounts-name-link-button-<internal id>`. No click is needed to find it.
+- `#see-more-button_id` does page the card list: a 142-row statement cycle
+  showed 50 rows and needed two clicks. Click it until it is gone.
 
 Every count and net total must match exactly. A difference means a capture
 missed or duplicated rows, and the planner's coverage cannot be trusted for

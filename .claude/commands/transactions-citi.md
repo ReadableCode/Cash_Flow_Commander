@@ -73,8 +73,8 @@ backfill plan look like a 2-month refresh.
   by clicking the SPA's own links.
 - **Before opening the portal, sweep Chrome for existing tabs on the same
   domain and close all but one (or all, then open fresh).** Do this FIRST,
-  not after noticing trouble: AppleScript finds tabs by URL match, and
-  duplicate same-site tabs make every subsequent call ambiguous — plus two
+  not after noticing trouble (`src/chrome_tab.py close --host <portal host>`):
+  duplicate same-site tabs make `find` ambiguous — plus two
   tabs sharing a session can log both out when one idles into timeout.
   Verify exactly one tab remains by counting, not by assuming the close
   landed.
@@ -83,16 +83,17 @@ backfill plan look like a 2-month refresh.
   don't autofill, which forces manual credential entry — the user will reject
   that. Two pathways that work:
   - **Claude in Chrome**, when its tools are available in the session.
-  - **AppleScript on macOS**, when they are not: open the page in the
-    user's PERSONAL profile explicitly —
-    `open -na "Google Chrome" --args --profile-directory=<personal dir> <url>`
-    (the directory name is in the user's local notes, never here) — then drive
-    it with `execute <tab> javascript "..."`. Never `tell app "Google Chrome"
-    to open location`: it lands in whichever window is frontmost, which can be
-    a work profile (seen 2026-09-24 on the Elan run). Requires the one-time toggle
-    **View → Developer → Allow JavaScript from Apple Events** in Chrome (have
-    the user click it) plus macOS Automation consent on first use. Find the tab
-    by URL match on every call — never by index, tabs move.
+  - **AppleScript on macOS**, when they are not, always through
+    `src/chrome_tab.py` as `transactions-chase.md` section 1 describes:
+    `close --host`, then `open --profile <personal dir> --url <url>` (the
+    directory name is in the user's local notes, never here), then `js` or
+    `poll` with the window id, tab id and host it printed. Never hand-written
+    AppleScript, never `tell app "Google Chrome" to open location`: it lands
+    in whichever window is frontmost, which can be a work profile (seen
+    2026-09-24 on the Elan run, where Chrome then refused JavaScript from
+    Apple Events because that profile never had the toggle set). Requires the
+    one-time toggle **View → Developer → Allow JavaScript from Apple Events**
+    plus macOS Automation consent on first use.
   - **Off macOS** (Windows or Linux), neither AppleScript nor any osascript
     equivalent exists. If Claude in Chrome is not in the session, stop and say
     so rather than improvising an automation profile — a fresh profile has no
@@ -144,7 +145,8 @@ Observed at least once (2026-08-24):
   the page's modal stack. It is an account-lifecycle notice, not marketing —
   never click through it, and tell the user it exists: a conversion changes
   the account's last 4, which affects `providers.local.yaml` and capture
-  continuity.
+  continuity. On 2026-12-30 it was in the DOM only as a hidden template
+  (its body reads "new account ending in undefined") and was never shown.
 - The dashboard pre-renders MANY invisible modal templates (app upsells,
   screen-share-with-rep, cookie settings). A `[role=dialog]` existing in the
   DOM does not mean a dialog is open — check visibility. A non-zero size is
@@ -152,7 +154,7 @@ Observed at least once (2026-08-24):
   empty) measures 1x1 px on the card dashboard (seen 2026-10-13) and is not
   a dialog. Require a size above 1 px or skip `aria-hidden` elements.
 
-## 3. The export flow — as last observed 2026-10-28
+## 3. The export flow — as last observed 2026-12-30
 
 Verified live against the real portal on that date. Citi will move this page,
 so if what you see disagrees, believe the page and then update this section
@@ -216,6 +218,11 @@ is no separate download page.
   label gains suffixes such as ", in selected range" or ", selected as start
   date", so an exact or `$=` match misses. Read the Start Date / End Date
   values back from `.cds-calendar-start-end`, then click **Confirm**.
+  A range spanning months works the same way: click the start day, step
+  the grid forward, click the end day; the start stays selected across the
+  month change (2026-12-30, Nov 1 to Dec 30, in a 480 px wide window). The
+  grid opened on the first month of the pre-filled six months, so reaching
+  the target took several `-right` steps.
   Confirm applies the range by itself; no Search click is needed. The
   `Search` button next to the panel belongs to the keyword field, and
   clicking it with an empty keyword only shows "Search field requires at
@@ -330,7 +337,9 @@ Header: `Status,Date,Description,Debit,Credit,Member Name`.
   held only `Cleared` rows, none of them dated after the last posted day.
   On 2026-12-04 the list showed one Pending row (Amazon Marketplace, $165.68,
   Nov 27) and the CSV's seven Nov 27 rows were all `Cleared`, none for
-  that amount. Three confirmed observations now: pending rows do not
+  that amount. On 2026-12-30 the list showed two Pending rows (Dec 26 and
+  Dec 28) and the CSV held only `Cleared` rows, the last dated Dec 26, with
+  neither pending amount in it. Four confirmed observations now: pending rows do not
   export. They arrive once posted, inside the planner's overlap window.
 - `Member Name` distinguishes cardholders/authorized users.
 - The filename is the **scope label, not the account or window**:
@@ -483,7 +492,7 @@ Facts the parser encodes, repeated here because they are the ones that bite:
 - **One date column** feeds both `txn_date` and `post_date` — Citi exports
   only one, and inventing a second would be fabrication.
 - **Status column:** every observed row is `Cleared`; pending rows do not
-  export (confirmed 2026-09-30, 2026-10-28, 2026-12-04, section 3). Restatement handling mirrors Chase's anyway —
+  export (confirmed 2026-09-30, 2026-10-28, 2026-12-04, 2026-12-30, section 3). Restatement handling mirrors Chase's anyway —
   each capture is authoritative for its requested window, and rows that
   vanish from a newer capture of the same window are pruned (`stale
   transactions removed` in the parse summary). If Citi never restates, the
@@ -525,7 +534,13 @@ transactions upserted, and any popup or flow change you had to work around.
       silently omitting an autopay credit. Widening the range did not bring
       it back, and there was no pagination or "show more" control that day.
       On 2026-09-24 the list showed 11 of 19 exported rows WITH a "show
-      more" control present, so at least part of the gap is pagination. The
+      more" control present, so at least part of the gap is pagination.
+      On 2026-12-30 (compact layout, range Nov 1 - Dec 30) the control read
+      "Load More"; one click rendered the rest and the posted list then
+      matched the export exactly, 91 of 91 rows by date and amount
+      (November: 44 rows, net -2,967.73). The list shows charges positive
+      and credits negative, the reverse of `transactions`. Click "Load More"
+      until it is gone before counting. The
       row was present in the CSV and in two independent earlier exports, so
       the **export is right and the list under-reports**. When the two disagree,
       corroborate the row against another capture of an overlapping window
