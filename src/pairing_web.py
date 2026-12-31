@@ -63,8 +63,8 @@ TEMPLATE_PATH = os.path.join(_REPO_ROOT, "templates", "pairing_map.html")
 DAYS_BACK = 45
 DAYS_FORWARD = 45
 
-# Suggestions shown as dashed candidate lines when an unpaid occurrence is
-# hovered; the ranking is expected_suggest's, this only caps the count.
+# Suggestions listed for one open occurrence, best first; the ranking and
+# which of them is the pick are expected_suggest's, this only caps the count.
 SUGGESTIONS_PER_OCCURRENCE = 5
 
 # The page heartbeats every HEARTBEAT_SECONDS; once a page has connected,
@@ -143,8 +143,12 @@ def build_state(
     end: datetime.date,
     account_labels: dict,
     keep_ids: set | None = None,
+    today: datetime.date | None = None,
 ) -> dict:
     """Everything the board draws for one window, fresh from the database.
+
+    today is the board's date (default: the real one). An occurrence due
+    after it can be suggested a transaction but never gets a pick.
 
     keep_ids are occurrences the page has touched this session (paired,
     skipped, unskipped): they stay on the board whatever their status or
@@ -164,7 +168,16 @@ def build_state(
     end falls outside the window is still listed, flagged, so the row can
     say "pays Mortgage 2026-08-06 (outside this view)" instead of looking
     unmatched.
+
+    Each open occurrence carries its `suggestions`, best first, ranked for
+    the whole board at once by expected_suggest.suggest_for_board: the
+    transaction, a score, the `reason` in words, `pick`, true on the
+    transaction(s) the suggester would pair without a second look, and
+    `share`, the part of the transaction to pair when one payment covers
+    several occurrences of the series (None: the whole transaction).
     """
+    if today is None:
+        today = datetime.date.today()
     df_occurrences = expected_store.get_occurrence_status_df(engine, EARLIEST_DATE, end)
     effective_start = effective_window_start(df_occurrences, start)
     due_dates = pd.to_datetime(df_occurrences["due_date"]).dt.date
@@ -257,16 +270,26 @@ def build_state(
         if txn_visible:
             txn_by_key[key]["match_ids"].append(int(match_row["id"]))
 
-    df_unmatched = df_transactions[df_transactions["matched_series"] == ""]
+    # Every transaction on the board goes in, paired or not: the suggester
+    # offers a paired one only where a second claim is possible (a split).
+    # Paid occurrences go in too: one is ranked while it is short of the
+    # transactions its series usually takes (a payoff's other leg).
+    is_rankable = df_occurrences["status"].isin(OPEN_STATUSES + ("paid",))
+    suggested_by_occurrence = expected_suggest.suggest_for_board(
+        df_occurrences[is_rankable],
+        df_transactions,
+        expected_store.get_match_history_df(engine),
+        expected_store.get_series_df(engine),
+        top_n=SUGGESTIONS_PER_OCCURRENCE,
+        today=today,
+    )
     occurrences = []
     for _, occurrence_row in df_occurrences.iterrows():
         occurrence_id = int(occurrence_row["occurrence_id"])
         status = str(occurrence_row["status"])
         suggestions = []
-        if status in ("unpaid", "broken", "net_zero") and len(df_unmatched):
-            df_suggested = expected_suggest.suggest_for_occurrence(
-                occurrence_row, df_unmatched, top_n=SUGGESTIONS_PER_OCCURRENCE
-            )
+        df_suggested = suggested_by_occurrence.get(occurrence_id)
+        if df_suggested is not None:
             for _, suggested_row in df_suggested.iterrows():
                 suggestions.append(
                     {
@@ -278,6 +301,13 @@ def build_state(
                             suggested_row["occurrence"],
                         ),
                         "score": float(suggested_row["score"]),
+                        "pick": bool(suggested_row["confident"]),
+                        "reason": str(suggested_row["reason"]),
+                        "share": (
+                            None
+                            if pd.isna(suggested_row["share"])
+                            else float(suggested_row["share"])
+                        ),
                     }
                 )
         occurrences.append(
@@ -311,7 +341,7 @@ def build_state(
             "start": start.isoformat(),
             "effective_start": effective_start.isoformat(),
             "end": end.isoformat(),
-            "today": datetime.date.today().isoformat(),
+            "today": today.isoformat(),
         },
         "occurrences": occurrences,
         "transactions": transactions,

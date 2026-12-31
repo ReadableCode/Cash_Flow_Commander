@@ -222,7 +222,7 @@ class MatchScreen(ModalScreen):
         table.cursor_type = "row"
         table.zebra_stripes = True
         table.add_columns(
-            "sel", "date", "account", "amount", "score", "pays", "description"
+            "sel", "date", "account", "amount", "score", "pays", "description", "why"
         )
         self.render_candidates()
         table.focus()
@@ -281,12 +281,17 @@ class MatchScreen(ModalScreen):
         df_unmatched = df_transactions[df_transactions["matched_series"] == ""]
 
         df_suggested = expected_suggest.suggest_for_occurrence(
-            self.occurrence_row, df_unmatched
+            self.occurrence_row,
+            df_unmatched,
+            history=expected_store.get_match_history_df(self.app_state.engine),
+            df_series=expected_store.get_series_df(self.app_state.engine),
         )
         suggested_keys = set()
         self.candidates = []
         for _, txn_row in df_suggested.iterrows():
-            self.candidates.append(self._candidate(txn_row, score=txn_row["score"]))
+            candidate = self._candidate(txn_row, score=txn_row["score"])
+            candidate["reason"] = str(txn_row["reason"])
+            self.candidates.append(candidate)
             suggested_keys.add(self._txn_id(txn_row))
         for _, txn_row in df_transactions.iterrows():
             if self._txn_id(txn_row) not in suggested_keys:
@@ -300,6 +305,7 @@ class MatchScreen(ModalScreen):
             "amount": float(txn_row["amount"]),
             "occurrence": int(txn_row["occurrence"]),
             "score": score,
+            "reason": "",  # why it is suggested; empty for the rest of the list
             "matched_series": str(txn_row.get("matched_series", "") or ""),
         }
 
@@ -343,6 +349,7 @@ class MatchScreen(ModalScreen):
                 score_text,
                 candidate["matched_series"][:24],
                 candidate["description"][:60],
+                candidate["reason"],
             )
         if len(self.visible_indexes) > 0:
             table.move_cursor(row=max(0, min(cursor, len(self.visible_indexes) - 1)))

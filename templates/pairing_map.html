@@ -35,7 +35,7 @@
 
   /* ---------- chrome (the deploy.map vocabulary) ---------- */
   .topbar{
-    display:flex;align-items:center;gap:18px;padding:12px 20px 10px;border-bottom:1px solid var(--line);
+    display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:12px 20px 10px;border-bottom:1px solid var(--line);
     background:linear-gradient(180deg,rgba(10,16,25,.9),rgba(6,10,17,.4));
   }
   .brand{font-size:15px;letter-spacing:.06em;color:var(--ink);white-space:nowrap}
@@ -45,7 +45,9 @@
     box-shadow:0 0 10px var(--good);animation:pulse 2.4s ease-in-out infinite;margin:0 6px 0 2px}
   .pulse.dead{background:var(--bad);box-shadow:0 0 10px var(--bad);animation:none}
   @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
-  .stats{display:flex;gap:16px;margin-left:auto;color:var(--ink-faint);font-size:13px;letter-spacing:.04em}
+  /* the figures drop to a line of their own when they do not fit beside the title; a figure never breaks */
+  .stats{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 16px;margin-left:auto;color:var(--ink-faint);font-size:13px;letter-spacing:.04em}
+  .stats > span{white-space:nowrap}
   .stats b{color:var(--ink-dim);font-weight:500}
   .toolbar{
     display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 20px;
@@ -147,6 +149,10 @@
   .row .badge.bad{color:var(--bad);border-color:rgba(255,107,107,.4);cursor:pointer}
   .row .badge.far{color:#8fb8ff;border-color:rgba(91,157,255,.35)}
   .row .badge.n{color:var(--ink-faint)}
+  .row .badge.pick{color:var(--blue);border-color:rgba(91,157,255,.55);cursor:pointer}
+  .row .badge.pick:hover{color:#fff;border-color:var(--blue)}
+  .row .badge.guess{color:var(--ink-dim);border-style:dashed;cursor:pointer}
+  .row .badge.guess:hover{color:var(--ink);border-color:#3a5f95}
   .row .badge.skip{color:var(--ink-dim);border-style:dashed;cursor:pointer}
   .row .badge.skip:hover{color:var(--ink);border-color:#3a5f95}
   .row .badge.act{color:var(--ink-faint);opacity:0;cursor:pointer;transition:opacity .12s}
@@ -179,11 +185,15 @@
   @keyframes flow{to{stroke-dashoffset:-14}}
   svg.wires path.sug{fill:none;stroke:var(--blue);stroke-width:1.2;stroke-dasharray:3 6;opacity:.55;pointer-events:stroke;cursor:pointer}
   svg.wires path.sug:hover{opacity:1;stroke-width:2}
+  svg.wires path.sug.pick{stroke-width:1.8;stroke-dasharray:8 5;opacity:.9}
+  svg.wires path.sug.pick:hover{stroke-width:2.6}
+  svg.wires path.sug.mute{opacity:.14}
   svg.wires path.rubber{fill:none;stroke:var(--good);stroke-width:2;stroke-dasharray:6 6;opacity:.95;pointer-events:none;
     filter:drop-shadow(0 0 5px rgba(57,217,138,.7))}
   svg.wires text.lbl{font-size:12.5px;fill:var(--ink-dim);text-anchor:middle;pointer-events:none;font-family:var(--mono);paint-order:stroke;stroke:#060a11;stroke-width:3px}
   svg.wires text.lbl.share{fill:var(--ink)}
   svg.wires text.lbl.sug{fill:var(--blue)}
+  svg.wires text.lbl.sug.pick{fill:#cfe2ff;font-weight:600}
   svg.wires g.knob{cursor:pointer;pointer-events:all}
   svg.wires g.knob circle{fill:#0b1526;stroke:var(--bad);stroke-width:1.5}
   svg.wires g.knob text{font-size:13px;fill:var(--bad);text-anchor:middle;font-family:var(--mono);pointer-events:none}
@@ -192,16 +202,17 @@
 
   .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--ink-faint);font-size:14px;letter-spacing:.06em}
 
-  /* ---------- floating card (the pair / unpair confirm) ---------- */
+  /* ---------- floating card (the pair / unpair confirm) ----------
+     above the toast, the tip and the help panel: enter confirms what it shows, so nothing covers it */
   .card{
     position:fixed;opacity:0;pointer-events:none;transform:translateY(6px);transition:opacity .16s,transform .16s;
     width:500px;padding:16px 18px 14px;background:var(--panel);backdrop-filter:blur(14px);
-    border:1px solid #253449;border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.04);z-index:40;
+    border:1px solid #253449;border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.04);z-index:80;
   }
   .card.show{opacity:1;pointer-events:auto;transform:translateY(0)}
   .card h3{margin:0 0 10px;font-size:15px;font-weight:600;display:flex;align-items:center;gap:9px;letter-spacing:.06em;text-transform:uppercase}
   .card h3 .dot{width:9px;height:9px;border-radius:50%;flex:none}
-  .card .ent{display:grid;grid-template-columns:80px 1fr;gap:3px 12px;font-size:13.5px;line-height:1.5;padding:7px 10px;border-radius:9px;
+  .card .ent{display:grid;grid-template-columns:104px 1fr;gap:3px 12px;font-size:13.5px;line-height:1.5;padding:7px 10px;border-radius:9px;
     background:rgba(20,30,45,.45);border:1px solid #1e2b3d}
   .card .ent+.ent{margin-top:6px}
   .card .ent .k{color:var(--ink-faint);letter-spacing:.04em}
@@ -325,8 +336,8 @@
     </div>
     <div class="legend">
       <span><i style="border-color:var(--good)"></i>match (a share shows its amount)</span>
-      <span><i class="dash" style="border-color:var(--blue)"></i>suggestion — click to pair</span>
-      <span>drag a row across · o oldest · n next unpaid · click a line then ⌫ to unpair · s skip a bill · ⌘Z undo</span>
+      <span><i class="dash" style="border-color:var(--blue)"></i>pick — the transaction to pair · click it or press enter</span>
+      <span>drag a row across · o oldest · n next unpaid · enter pair the pick · click a line then ⌫ to unpair · s skip a bill · ⌘Z undo</span>
     </div>
   </div>
 </div>
@@ -380,6 +391,11 @@ const dayLabel = iso => { const d = new Date(iso + 'T00:00:00'); return d.toLoca
 const occStatus = o => o.status;
 const WIRE = '#39d98a';
 const txnOf = m => state.txnByKey[m.txn_key];
+/* a bill's suggestions it is not paired to yet, best first: the picks, then the rest */
+const openSuggestions = o => o.suggestions.filter(s => !o.match_ids.some(id => state.matchById[id]?.txn_key === s.txn_key));
+const sugLabel = (s, i) => s.pick ? '✓ pick' : i === 0 ? 'best guess' : `#${i + 1}`;
+/* one payment for several of a bill: the suggestion is for this bill's share of it */
+const sugAmount = (s, t) => s.share != null ? `${money(s.share)} of ${money(t.amount)}` : money(t.amount);
 const occOf = m => state.occById[m.occurrence_id];
 
 /* ---------------- server ---------------- */
@@ -511,6 +527,9 @@ function render(){
     else if (far.length) badges += `<span class="badge far" title="matched to a transaction outside this window">↗ ${esc(far[0].txn_post_date)}${far.length > 1 ? ' +' + (far.length - 1) : ''}</span>`;
     if (o.status === 'skipped') badges += `<span class="badge skip" data-unskip="${o.id}" title="${esc(o.skip_note || '')} — click to unskip">skipped · ${esc((o.skip_note || '').slice(0, 28))}</span>`;
     else if (!o.match_ids.length) badges += `<span class="badge act" data-skip="${o.id}" title="this bill is not going to happen (s)">skip</span>`;
+    const offered = state.sug ? openSuggestions(o) : [];
+    if (offered.length && offered[0].pick) badges += `<span class="badge pick" data-pick="${o.id}" title="${esc(offered[0].reason)} — click, or select the bill and press enter">${offered[0].share != null ? '✓ share' : '✓ pick'}</span>`;
+    else if (offered.length) badges += `<span class="badge guess" data-pick="${o.id}" title="best guess, check it: ${esc(offered[0].reason)}">? ${offered.length}</span>`;
     if (o.is_transfer) badges += `<span class="badge n">transfer</span>`;
     if (o.before_window) badges += `<span class="badge n" title="due before this window and still open">${esc(o.due_date)}</span>`;
     row.innerHTML = `<i class="st ${status}"></i><span class="name">${esc(o.series)}</span>` +
@@ -565,19 +584,25 @@ function drawWires(){
       el('text', {x:mx, y:my + (m.matched_amount != null ? 17 : 5)}, knob).textContent = '×';
     }
   });
-  /* suggestions for the focused unpaid occurrence: dashed, click to pair */
-  if (state.sug && focus && focus.side === 'left'){
-    const o = state.occById[focus.id];
-    const a = o && state.pos.left[o.id];
-    if (a) o.suggestions.forEach(s => {
+  /* suggestions: every bill's pick is always drawn; the focused bill shows the rest of its list,
+     labelled in rank order. Dashed, click to pair. */
+  if (state.sug) state.data.occurrences.forEach(o => {
+    const a = state.pos.left[o.id];
+    if (!a) return;
+    const focused = !!focus && focus.side === 'left' && focus.id === String(o.id);
+    openSuggestions(o).forEach((s, i) => {
+      if (!s.pick && !focused) return;
       const b = state.pos.right[s.txn_key];
-      if (!b || o.match_ids.some(id => state.matchById[id]?.txn_key === s.txn_key)) return;
+      if (!b) return;
       const {d, mx, my} = pathBetween(a.cy, b.cy);
+      const near = focused || (!!focus && focus.side === 'right' && focus.id === s.txn_key);
       const g = el('g', {'data-sug':`${o.id}|${s.txn_key}`}, svg);
-      el('path', {d, class:'sug'}, g);
-      el('text', {x:mx, y:my - 5, class:'lbl sug'}, g).textContent = `score ${s.score.toFixed(1)}`;
+      el('title', {}, g).textContent = `${sugLabel(s, i)} · ${s.reason}`;
+      el('path', {d, class:'hit'}, g);
+      el('path', {d, class:'sug' + (s.pick ? ' pick' : '') + (focus && !near ? ' mute' : '')}, g);
+      if (near) el('text', {x:mx, y:my - 5, class:'lbl sug' + (s.pick ? ' pick' : '')}, g).textContent = sugLabel(s, i);
     });
-  }
+  });
   if (state.drag && state.drag.live){
     const {from, x, y} = state.drag;
     const p = from.side === 'left' ? state.pos.left[from.id] : state.pos.right[from.id];
@@ -596,7 +621,11 @@ function connectedIds(focus){
     const m = state.matchById[id]; if (!m) return;
     out.matches.add(id); out.left.add(String(m.occurrence_id)); out.right.add(m.txn_key);
   });
-  if (focus.side === 'left' && state.sug) own.suggestions.forEach(s => out.right.add(s.txn_key));
+  if (focus.side === 'left' && state.sug) openSuggestions(own).forEach(s => out.right.add(s.txn_key));
+  /* a transaction lights up the bills it is the pick for */
+  if (focus.side === 'right' && state.sug) state.data.occurrences.forEach(o => {
+    if (openSuggestions(o).some(s => s.pick && s.txn_key === focus.id)) out.left.add(String(o.id));
+  });
   return out;
 }
 function applyFocus(focus, ids){
@@ -616,7 +645,8 @@ function renderStats(){
   $('stats').innerHTML =
     `<span><b>${n('unpaid')}</b> unpaid${d.occurrences.some(o => o.before_window) ? ' <span style="color:var(--warn)">(' + d.occurrences.filter(o => o.before_window).length + ' older)</span>' : ''}</span><span><b>${n('skipped')}</b> skipped</span>` +
     `<span><b>${n('paid')}</b> paid</span><span><b>${n('broken') + n('net_zero')}</b> broken</span>` +
-    `<span><b>${unmatched}</b> / ${d.transactions.length} txns unclaimed</span><span><b>${d.matches.length}</b> lines</span>`;
+    `<span><b>${unmatched}</b> / ${d.transactions.length} txns unclaimed</span><span><b>${d.matches.length}</b> lines</span>` +
+    (state.sug ? `<span title="open bills whose transaction is picked: select one and press enter"><b>${d.occurrences.filter(o => OPEN.has(o.status) && openSuggestions(o).some(s => s.pick)).length}</b> picks ready</span>` : '');
   $('winline').textContent = (d.window.effective_start < d.window.start ? `${d.window.effective_start} ⇠ ` : '') + `${d.window.start} → ${d.window.end}`;
   $('backend').textContent = d.backend;
   const stCounts = {}; d.occurrences.forEach(o => (stCounts[occStatus(o)] = (stCounts[occStatus(o)] || 0) + 1));
@@ -670,7 +700,9 @@ $('sugtoggle').onclick = () => { state.sug = !state.sug; render(); };
 $('aboutbtn').onclick = () => $('about').classList.toggle('show');
 $('quit').onclick = async () => { try { await api('/api/quit', {}); } catch (e) {} markDead('quit from the page'); };
 const toggle = (set, k) => set.has(k) ? set.delete(k) : set.add(k);
-/* walk the open bills in board order; n goes down from the selection (or from the top), shift+n goes up */
+/* walk the open bills in board order; n goes down from the selection (or from the top), shift+n goes up.
+   A selected bill that is not open any more (it was just paired) still marks the place: n goes to the
+   first open bill below it, shift+n to the first above it, and wraps to the ends only with none that way */
 function openBillsInOrder(){
   return [...document.querySelectorAll('#left .row')].map(r => state.occById[+r.dataset.id])
     .filter(o => o && OPEN.has(o.status)).sort((a, b) => state.pos.left[a.id].top - state.pos.left[b.id].top);
@@ -678,8 +710,13 @@ function openBillsInOrder(){
 function nextOpen(step = 1){
   const open = openBillsInOrder();
   if (!open.length){ toast('nothing left to pair in this view', STATUS.paid.color); return; }
-  let index = state.sel && state.sel.side === 'left' ? open.findIndex(o => String(o.id) === state.sel.id) : -1;
-  if (index === -1 && step < 0) index = open.length;
+  const sel = state.sel && state.sel.side === 'left' ? state.sel.id : null;
+  let index = sel ? open.findIndex(o => String(o.id) === sel) : -1;
+  if (index === -1){
+    const here = sel && state.pos.left[sel];
+    const above = here ? open.filter(o => state.pos.left[o.id].top < here.top).length : 0;
+    index = step > 0 ? above - 1 : above;
+  }
   focusBill(open[(index + step + open.length) % open.length], open);
 }
 function oldestOpen(){
@@ -694,7 +731,33 @@ function focusBill(target, open = openBillsInOrder()){
   const board = $('board');
   board.scrollTo({top: Math.max(0, state.pos.left[target.id].top - board.clientHeight * 0.4), behavior: 'smooth'});
   const at = open.indexOf(target);
-  $('hint').textContent = at >= 0 ? `${at + 1} / ${open.length} to pair · n next · shift+n previous · o oldest` : `${open.length} to pair · n next`;
+  const top = state.sug ? openSuggestions(target)[0] : null;
+  const txn = top && state.txnByKey[top.txn_key];
+  const how = txn && (txn.pending ? 'still pending, pair it after the next capture' : top.pick ? 'enter to pair it' : 'click its line to pair it');
+  const lead = txn ? `${sugLabel(top, 0)} ${sugAmount(top, txn)} ${txn.description.slice(0, 26)} · ${how}` : 'no suggestion · drag its payment onto it';
+  $('hint').textContent = (at >= 0 ? `${at + 1} / ${open.length} to pair` : `${open.length} to pair`) + ` · ${lead} · n next · shift+n previous · o oldest`;
+}
+/* open the pair card for a bill's best suggestion that can be paired now. The keyboard only ever
+   offers a pick (picksOnly): a best guess has to be chosen by hand, on its line or its badge. */
+function pairTop(occId, e, picksOnly = false){
+  const o = state.occById[occId];
+  if (!o) return;
+  const offered = openSuggestions(o);
+  const s = offered.find(s => (s.pick || !picksOnly) && state.txnByKey[s.txn_key] && !state.txnByKey[s.txn_key].pending);
+  if (!s){
+    /* pending first: its line opens a card the server refuses, so do not point at it */
+    toast(!offered.length ? 'nothing is suggested for this bill — drag its payment onto it'
+      : offered.every(s => state.txnByKey[s.txn_key]?.pending) ? `${offered.length > 1 ? 'its suggested transactions are still pending: pair one' : 'its suggested transaction is still pending: pair it'} after the next capture`
+      : picksOnly && !offered.some(s => s.pick) ? 'no clear pick for this bill — click one of its dashed lines'
+      : 'its suggested transaction is still pending or outside this view', STATUS.unpaid.color);
+    return;
+  }
+  if (!e){
+    /* beside the bill when the bill is on screen; centred (placeCard's default) when it is not */
+    const rect = document.querySelector(`#left .row[data-id="${o.id}"]`)?.getBoundingClientRect();
+    if (rect && rect.top >= 0 && rect.bottom <= innerHeight) e = {clientX:rect.right + GUTTER / 2, clientY:rect.top + rect.height / 2};
+  }
+  openPairCard({occ:o, txn:state.txnByKey[s.txn_key], suggested:true}, e);
 }
 const OPEN = new Set(['unpaid', 'broken', 'net_zero']);
 $('nextopen').onclick = () => nextOpen(1);
@@ -742,9 +805,16 @@ board.addEventListener('pointerdown', e => {
   if (e.target.dataset.broken){ e.stopPropagation(); openBrokenCard(+e.target.dataset.broken, e); return; }
   if (e.target.dataset.skip){ e.stopPropagation(); openSkipCard(+e.target.dataset.skip, e); return; }
   if (e.target.dataset.unskip){ e.stopPropagation(); openUnskipCard(+e.target.dataset.unskip, e); return; }
+  if (e.target.dataset.pick){ e.stopPropagation(); pairTop(+e.target.dataset.pick, e); return; }
   if (!row) return;
   state.drag = {from:{side:row.dataset.side, id:row.dataset.id}, sx:e.clientX, sy:e.clientY, live:false};
   row.setPointerCapture(e.pointerId);
+});
+/* a badge opens its card on pointerdown; the mousedown that follows would move the focus to the page,
+   off the pair button, the note or the share field the card just focused */
+board.addEventListener('mousedown', e => {
+  const d = e.target.dataset;
+  if ((d.broken || d.skip || d.unskip || d.pick) && $('card').contains(document.activeElement)) e.preventDefault();
 });
 board.addEventListener('pointerup', e => {
   const drag = state.drag; state.drag = null;
@@ -799,7 +869,10 @@ function showTip(row, e){
       `<span class="k">${esc(o.category || '')}${o.sub_category ? ' / ' + esc(o.sub_category) : ''}${o.auto_pay_account ? ' · from ' + esc(o.auto_pay_account) : ''}</span>` +
       (pays.length ? `<div class="p">${pays.join('<br>')}</div>` : '') +
       (o.skip_note ? `<div class="p">skip: ${esc(o.skip_note)}</div>` : '') +
-      (o.suggestions.length && !o.match_ids.length ? `<div class="k">${o.suggestions.length} suggestion(s) — dashed lines</div>` : '');
+      (state.sug ? openSuggestions(o).slice(0, 3).map((s, i) => {
+        const t = state.txnByKey[s.txn_key];
+        return `<div class="p"><b>${sugLabel(s, i)}</b> ${t ? sugAmount(s, t) + ' · ' + t.post_date + ' · ' + esc(t.description.slice(0, 40)) : '<span class="k">outside this view</span>'}<br><span class="k">${esc(s.reason)}</span></div>`;
+      }).join('') + (openSuggestions(o).length > 3 ? `<div class="k">+${openSuggestions(o).length - 3} more — select the bill to see their lines</div>` : '') : '');
   } else {
     const t = state.txnByKey[row.dataset.id];
     const pays = t.match_ids.map(id => state.matchById[id]).filter(Boolean)
@@ -817,10 +890,18 @@ function moveTip(e){
   const w = tip.offsetWidth, h = tip.offsetHeight;
   let x = e.clientX + 16, y = e.clientY + 14;
   if (x + w > innerWidth - 12) x = e.clientX - w - 12;
-  if (y + h > innerHeight - 12) y = e.clientY - h - 12;
+  if (y + h > innerHeight - 12) y = Math.max(8, e.clientY - h - 12);   /* a tall tip in a short window stays inside it */
   tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  /* the open card sits above the tip: a tip that would lie partly under it is not shown */
+  const c = cardState && $('card').getBoundingClientRect();
+  if (c && x < c.right && x + w > c.left && y < c.bottom && y + h > c.top) hideTip();
 }
-board.addEventListener('pointermove', e => { if ($('tip').classList.contains('show')) moveTip(e); });
+/* a card hides the tip when it opens; the tip comes back as soon as the pointer moves over a row */
+board.addEventListener('pointermove', e => {
+  const row = e.target.closest('.row');
+  if ($('tip').classList.contains('show')) moveTip(e);
+  else if (row && !state.drag?.live) showTip(row, e);
+});
 const hideTip = () => $('tip').classList.remove('show');
 
 /* ---------------- cards: the one place a write is confirmed ---------------- */
@@ -831,15 +912,27 @@ function placeCard(e){
   const w = card.offsetWidth, h = card.offsetHeight;
   let x = (e?.clientX ?? innerWidth / 2) - w / 2, y = (e?.clientY ?? innerHeight / 2) + 18;
   x = Math.max(12, Math.min(x, innerWidth - w - 12));
-  if (y + h > innerHeight - 12) y = Math.max(12, (e?.clientY ?? innerHeight / 2) - h - 18);
+  if (y + h > innerHeight - 12) y = (e?.clientY ?? innerHeight / 2) - h - 18;
+  y = Math.max(12, Math.min(y, innerHeight - h - 12));   /* never off screen: enter confirms what it shows */
+  $('about').classList.remove('show'); hideTip();        /* the card sits above both; neither is left half under it */
   card.style.left = x + 'px'; card.style.top = y + 'px';
 }
-function closeCard(){ $('card').classList.remove('show'); cardState = null; }
+function closeCard(){
+  /* the card is only faded out: a field left focused inside it would take n, o, s, enter and ? */
+  if ($('card').contains(document.activeElement)) document.activeElement.blur();
+  $('card').classList.remove('show'); cardState = null;
+}
 const entOcc = o => `<div class="ent"><div class="k">expected</div><div class="v"><b>${esc(o.series)}</b> · ${esc(o.category || '')}</div>` +
   `<div class="k">due</div><div class="v">${o.due_date}</div><div class="k">amount</div><div class="v">${money(o.amount)} · ${occStatus(o)}</div></div>`;
 const entTxn = t => `<div class="ent"><div class="k">transaction</div><div class="v"><b>${money(t.amount)}</b> · ${esc(t.account)}</div>` +
   `<div class="k">posted</div><div class="v">${t.post_date}</div><div class="k">memo</div><div class="v">${esc(t.description)}</div></div>`;
 
+/* what a card says about the suggestion it confirms: the mark, then the reason on a line of its own */
+function sugNote(occ, txn, suggested){
+  if (!suggested) return {mark:'', reason:''};
+  const why = occ.suggestions.find(s => s.txn_key === txn.key);
+  return {mark:why && why.pick ? '<b>✓ pick</b>' : '<b>suggested, check it</b>', reason:why ? '<br><span class="k">' + esc(why.reason) + '</span>' : ''};
+}
 function openPairCard({occ, txn, suggested}, e){
   if (!occ || !txn) return;
   const already = occ.match_ids.map(id => state.matchById[id]).find(m => m && m.txn_key === txn.key);
@@ -848,18 +941,23 @@ function openPairCard({occ, txn, suggested}, e){
   const wholeClaim = claims.find(m => m.matched_amount == null);
   const sameAmount = Math.abs(txn.amount - occ.amount) < 0.005;
   const diff = txn.amount - occ.amount;
+  /* one payment for several of this bill (two invoices settled at once): the suggestion states this bill's share */
+  const why = suggested ? occ.suggestions.find(s => s.txn_key === txn.key) : null;
+  const part = why && why.share != null ? why.share : null;
   let warn = '';
-  if (wholeClaim) return openShareCard({occ, txn, suggested, wholeClaim}, e);
+  if (wholeClaim) return openShareCard({occ, txn, suggested, wholeClaim, part}, e);
   else if (claims.length) warn = `Already shared with ${claims.map(m => esc(m.series) + ' ' + money(m.matched_amount)).join(', ')} — this claim must state its share too.`;
+  else if (part != null) warn = `This payment covers more than one <b>${esc(occ.series)}</b>: this one's share is ${money(part)}. Pair the rest to the other one the same way.`;
   else if (occ.match_ids.length) warn = `${esc(occ.series)} already has ${occ.match_ids.length} line(s); this adds another (two charges on one bill is normal).`;
-  const shareDefault = claims.length > 0;
+  const shareDefault = claims.length > 0 || part != null;
+  const note = sugNote(occ, txn, suggested);
   cardState = {kind:'pair', occ, txn, suggested};
   $('card').innerHTML = `<h3><span class="dot" style="background:var(--good)"></span>pair</h3>${entOcc(occ)}` +
-    `<div class="link">⇅ ${sameAmount ? '<b>same amount</b>' : 'differs by <b>' + money(diff) + '</b>'}${suggested ? ' · <b>suggested</b>' : ''}</div>${entTxn(txn)}` +
+    `<div class="link">⇅ ${part != null ? 'its share is <b>' + money(part) + '</b> of ' + money(txn.amount) : sameAmount ? '<b>same amount</b>' : 'differs by <b>' + money(diff) + '</b>'}${note.mark ? ' · ' + note.mark : ''}${note.reason}</div>${entTxn(txn)}` +
     `<div class="opts">` +
     `<label class="${shareDefault ? '' : 'on'}"><input type="radio" name="mode" value="whole"${shareDefault ? '' : ' checked'}${wholeClaim ? ' disabled' : ''}> whole transaction</label>` +
     `<label class="${shareDefault ? 'on' : ''}"><input type="radio" name="mode" value="share"${shareDefault ? ' checked' : ''}> a share of it: ` +
-    `<input type="text" id="share" value="${money(occ.amount).replace(/,/g, '')}" spellcheck="false"> <span style="color:var(--ink-faint)">(signed)</span></label></div>` +
+    `<input type="text" id="share" value="${money(part ?? occ.amount).replace(/,/g, '')}" spellcheck="false"> <span style="color:var(--ink-faint)">(signed)</span></label></div>` +
     (warn ? `<div class="warn">${warn}</div>` : '') + `<div class="err" id="cerr"></div>` +
     `<div class="btns"><span class="k">enter to pair · esc to cancel</span><button class="btn" id="ccancel">cancel</button><button class="btn go" id="cgo">pair</button></div>`;
   placeCard(e);
@@ -869,17 +967,33 @@ function openPairCard({occ, txn, suggested}, e){
     $('card').querySelectorAll('.opts label').forEach(l => l.classList.toggle('on', l.querySelector('input').checked));
     if (r.value === 'share' && r.checked) $('share').focus();
   });
-  $('share').onfocus = () => { const r = $('card').querySelector('input[value=share]'); r.checked = true; r.dispatchEvent(new Event('change')); };
-  if (shareDefault) $('share').focus(); else $('cgo').focus();
+  /* typing or clicking in the field chooses the share; passing through it with tab does not */
+  $('share').oninput = $('share').onmousedown = () => { const r = $('card').querySelector('input[value=share]'); if (!r.checked){ r.checked = true; r.dispatchEvent(new Event('change')); } };
+  if (shareDefault){ $('share').focus(); $('share').select(); } else $('cgo').focus();
 }
 /* one bill claims the whole transaction; a second bill wants part of it: split it here,
-   this bill's share and what the first bill keeps, in one confirm */
-function openShareCard({occ, txn, suggested, wholeClaim}, e){
+   this bill's share and what the first bill keeps, in one confirm.
+   sameBill: the payment is for several of one bill and the first of them holds it whole
+   (the suggestion states this one's share). Each takes its own expected amount, and what
+   that leaves is for the next of them, so the two shares may add up to less than the payment. */
+const cents = v => Math.round(v * 100);
+function sharesFit(a, b, total, sameBill){
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a === 0 || b === 0) return false;
+  if (!sameBill) return cents(a + b) === cents(total);
+  return Math.sign(a) === Math.sign(total) && Math.sign(b) === Math.sign(total) && Math.abs(cents(a + b)) <= Math.abs(cents(total));
+}
+function openShareCard({occ, txn, suggested, wholeClaim, part}, e){
   const other = state.occById[wholeClaim.occurrence_id];
-  const mine = Number(occ.amount), keep = Math.round((txn.amount - mine) * 100) / 100;
-  cardState = {kind:'share', occ, txn, suggested, wholeClaim};
+  const mine = Number(part ?? occ.amount);
+  const sameBill = part != null && !!other && other.series === occ.series && sharesFit(mine, Number(other.amount), txn.amount, true);
+  const keep = sameBill ? Number(other.amount) : Math.round((txn.amount - mine) * 100) / 100;
+  const note = sugNote(occ, txn, suggested);
+  cardState = {kind:'share', occ, txn, suggested, wholeClaim, sameBill};
   $('card').innerHTML = `<h3><span class="dot" style="background:var(--warn)"></span>share this transaction</h3>${entTxn(txn)}` +
-    `<div class="warn" style="margin-top:8px">Claimed whole by <b>${esc(wholeClaim.series)} ${wholeClaim.due_date}</b>. Split it: that bill keeps its share and <b>${esc(occ.series)}</b> takes the rest. Both must add up to ${money(txn.amount)}.</div>` +
+    (note.mark ? `<div class="link">${note.mark}${note.reason}</div>` : '') +
+    `<div class="warn" style="margin-top:8px">Claimed whole by <b>${esc(wholeClaim.series)} ${wholeClaim.due_date}</b>. ` +
+    (sameBill ? `This payment covers more than one of them. Split it: each takes its own amount, and anything left is for the next one.`
+              : `Split it: that bill keeps its share and <b>${esc(occ.series)}</b> takes the rest. Both must add up to ${money(txn.amount)}.`) + `</div>` +
     `<div class="opts">` +
     `<label class="on"><span style="min-width:200px">${esc(occ.series)} ${occ.due_date} gets</span><input type="text" id="share" value="${money(mine).replace(/,/g, '')}" spellcheck="false"> <span style="color:var(--ink-faint)">(expected ${money(occ.amount)})</span></label>` +
     `<label class="on"><span style="min-width:200px">${esc(wholeClaim.series)} ${wholeClaim.due_date} keeps</span><input type="text" id="keep" value="${money(keep).replace(/,/g, '')}" spellcheck="false"> <span style="color:var(--ink-faint)">${other ? '(expected ' + money(other.amount) + ')' : ''}</span></label>` +
@@ -888,11 +1002,15 @@ function openShareCard({occ, txn, suggested, wholeClaim}, e){
   placeCard(e);
   const sum = () => {
     const a = Number($('share').value.replace(/,/g, '')), b = Number($('keep').value.replace(/,/g, ''));
-    const ok = Number.isFinite(a) && Number.isFinite(b) && Math.abs(a + b - txn.amount) < 0.005;
-    $('sharesum').innerHTML = ok ? `<b>${money(a)}</b> + <b>${money(b)}</b> = ${money(txn.amount)} ✓` : `<span style="color:var(--bad)">${money(a || 0)} + ${money(b || 0)} ≠ ${money(txn.amount)}</span>`;
+    const ok = sharesFit(a, b, txn.amount, sameBill);
+    const left = Math.round((txn.amount - a - b) * 100) / 100;
+    $('sharesum').innerHTML = !ok ? `<span style="color:var(--bad)">${money(a || 0)} + ${money(b || 0)} ${sameBill ? 'is more than' : '≠'} ${money(txn.amount)}</span>`
+      : left !== 0 ? `<b>${money(a)}</b> + <b>${money(b)}</b> of ${money(txn.amount)} ✓ · ${money(left)} left for the next one`
+      : `<b>${money(a)}</b> + <b>${money(b)}</b> = ${money(txn.amount)} ✓`;
     return ok;
   };
-  $('share').oninput = () => { const a = Number($('share').value.replace(/,/g, '')); if (Number.isFinite(a)) $('keep').value = (Math.round((txn.amount - a) * 100) / 100).toFixed(2); sum(); };
+  /* between two bills the first keeps the rest; between several of one bill each amount stands by itself */
+  $('share').oninput = () => { const a = Number($('share').value.replace(/,/g, '')); if (!sameBill && Number.isFinite(a)) $('keep').value = (Math.round((txn.amount - a) * 100) / 100).toFixed(2); sum(); };
   $('keep').oninput = sum;
   sum();
   $('ccancel').onclick = closeCard; $('cgo').onclick = submitCard; $('share').focus(); $('share').select();
@@ -956,6 +1074,9 @@ async function submitCard(){
       if (share){
         matched_amount = Number($('share').value.replace(/,/g, ''));
         if (!Number.isFinite(matched_amount) || matched_amount === 0) throw new Error('the share must be a signed non-zero number');
+        const taken = cs.txn.match_ids.map(id => state.matchById[id]).filter(Boolean).reduce((sum, m) => sum + (m.matched_amount ?? 0), 0);
+        if (Math.sign(matched_amount) !== Math.sign(cs.txn.amount) || Math.abs(cents(taken + matched_amount)) > Math.abs(cents(cs.txn.amount)))
+          throw new Error(`a share of this transaction is at most ${money(cs.txn.amount - taken)}`);
       }
       const request = {
         occurrence_id: cs.occ.id,
@@ -972,7 +1093,7 @@ async function submitCard(){
     } else if (cs.kind === 'share'){
       const mine = Number($('share').value.replace(/,/g, '')), keep = Number($('keep').value.replace(/,/g, ''));
       if (!Number.isFinite(mine) || !Number.isFinite(keep) || mine === 0 || keep === 0) throw new Error('both shares must be signed non-zero numbers');
-      if (Math.abs(mine + keep - cs.txn.amount) >= 0.005) throw new Error(`the shares must add up to ${money(cs.txn.amount)}`);
+      if (!sharesFit(mine, keep, cs.txn.amount, cs.sameBill)) throw new Error(cs.sameBill ? `the shares cannot add up to more than ${money(cs.txn.amount)}` : `the shares must add up to ${money(cs.txn.amount)}`);
       state.keep.add(cs.occ.id); state.keep.add(cs.wholeClaim.occurrence_id);
       const r = await write('/api/share', {match_id:cs.wholeClaim.id, keep_amount:keep, occurrence_id:cs.occ.id, matched_amount:mine, source:cs.suggested ? 'confirmed_suggestion' : 'manual'});
       state.undo.push({kind:'share', result:r.result, whole:cs.wholeClaim, label:`${cs.occ.series} ↔ ${money(mine)} of ${money(cs.txn.amount)}`});
@@ -1077,8 +1198,13 @@ addEventListener('keydown', e => {
     if (typing){ e.target.blur(); return; }
     state.sel = null; state.armed = null; state.selMatch = null; drawWires(); return;
   }
+  /* a held enter repeats: it must not open a card and confirm it in one press. The note of an open
+     card is the exception (enter is a newline there); once its card is closed it is not */
+  const inNote = !!cardState && e.target instanceof Element && e.target.tagName === 'TEXTAREA';
+  if (e.key === 'Enter' && e.repeat && !inNote){ e.preventDefault(); return; }
   if (cardState){
-    const inNote = e.target instanceof Element && e.target.tagName === 'TEXTAREA';
+    /* enter on the focused cancel button cancels, as space and a click on it do */
+    if (e.key === 'Enter' && e.target instanceof Element && e.target.id === 'ccancel'){ e.preventDefault(); closeCard(); return; }
     if (e.key === 'Enter' && (!inNote || e.metaKey || e.ctrlKey)){ e.preventDefault(); submitCard(); }
     return;
   }
@@ -1087,6 +1213,7 @@ addEventListener('keydown', e => {
   if ((e.key === 'Delete' || e.key === 'Backspace') && state.selMatch){ e.preventDefault(); openUnpairCard(state.selMatch); return; }
   if (e.key === '/'){ e.preventDefault(); $('search').focus(); return; }
   if (e.key === 's' && state.sel && state.sel.side === 'left'){ e.preventDefault(); openSkipCard(+state.sel.id); return; }
+  if (e.key === 'Enter' && state.sug && state.sel && state.sel.side === 'left'){ e.preventDefault(); pairTop(+state.sel.id, undefined, true); return; }
   if (e.key === 't') scrollToToday();
   if (e.key === 'n') nextOpen(1);
   if (e.key === 'o') oldestOpen();
@@ -1100,13 +1227,14 @@ $('about').innerHTML = `<span class="close" onclick="this.parentNode.classList.r
 <ul>
 <li><b>Pair:</b> drag from any row to a row on the other side, or click a row then click one across. A card asks whole transaction or a stated share; <code>enter</code> writes the match immediately.</li>
 <li><b>Unpair:</b> click a line (it pulses), then the <code>unpair line</code> button, <code>⌫</code>, or the × on the line. Dragging the same bill onto the same transaction again also offers to unpair. Matches are voided, never deleted.</li>
-<li><b>One transaction, two bills:</b> drag the second bill onto a transaction another bill already claims whole and the card splits it right there: enter this bill's share, the first bill keeps the rest, one confirm. Undo restores the whole claim.</li>
+<li><b>One transaction, two bills:</b> drag the second bill onto a transaction another bill already claims whole and the card splits it right there: enter this bill's share, the first bill keeps the rest, one confirm. Undo restores the whole claim. When one payment is the amounts of two or three open bills of one series added up (two invoices settled at once, alike or not), each of them gets the payment as its pick, marked <code>✓ share</code>, and its card pairs that bill's own amount instead of the whole payment. It counts for the older bills however late it is for them. If the first of them already holds the whole payment, the next one's card splits it: each keeps its own amount.</li>
 <li><b>Undo:</b> <code>⌘Z</code> or the toast. Undo of a pair voids it; undo of an unpair re-adds it. Every step is a real write.</li>
-<li><b>Suggestions:</b> hover or select an unpaid bill to see dashed candidate lines with a score; click one to pair it. They are ranked only, never applied.</li>
+<li><b>Picks:</b> each open bill is ranked against every transaction on the board, using what your past pairings show about it: who gets paid, on which days, and for how much. When one transaction is clearly the one, it is the bill's <b>pick</b>: a bold dashed line that is always drawn, and a <code>✓ pick</code> badge on the bill. Select the bill (<code>n</code>) and press <code>enter</code>, or click the line or the badge, then <code>enter</code> again to confirm. Hover a bill to read why. A card payoff picks both of its legs; pair one, then the other.</li>
+<li><b>Other suggestions:</b> a bill with no clear pick shows <code>? n</code>; hover or select it to see its candidates as thin dashed lines, <code>best guess</code> first, each with its reason. A pick is never made for a bill that is not due yet, for a pending transaction, or when two transactions fit about equally. On a bill that is charged the same amounts over and over, none is made for an amount that fits nothing known about it: not close to the expected one, not one it paid before, not between the ones it paid, and not exactly two or three times the expected one. When a series replaced an older one, a transaction found only through the older one's history is listed, but is not a pick until the new series has a payment of its own, unless it also carries the new series' name or pattern and its amount. Suggestions are ranked only, never applied.</li>
 <li><b>Many to many:</b> one bill may hold several lines (two gym charges); one transaction may pay several bills only when every line states its share (the PMI inside the mortgage).</li>
 <li><b>Skip:</b> hover a bill and click <code>skip</code>, or select it and press <code>s</code>; say why. A skipped bill leaves the forecast. Click its badge to unskip. Both are real writes and both undo.</li>
 <li><b>Nothing scrolls off:</b> the board reaches back to a month before the oldest unpaid, broken, or net-zero bill. From there it shows the open bills and every transaction, so an old bill always has its candidates beside it; paid and skipped bills from before the window are settled and stay off. The divider marks where the window you asked for begins.</li>
-<li><b>Oldest / next unpaid:</b> <code>o</code> jumps to the oldest bill still to pair, <code>n</code> to the next one, <code>shift+n</code> back; each is selected with its suggestions drawn. The count in the corner says how many are left in this view.</li>
+<li><b>Oldest / next unpaid:</b> <code>o</code> jumps to the oldest bill still to pair, <code>n</code> to the next one, <code>shift+n</code> back; each is selected with its suggestions drawn and its pick named in the corner, beside how many are left in this view.</li>
 <li><b>Adding a second charge:</b> after a pair the bill stays selected and stays on the board (even if it was only there because it was unpaid), so drag or click the next transaction onto it. Move on with <code>n</code>.</li>
 <li><b>Filters live in the column they affect.</b> The expected side has its status chips and a text filter; the transactions side has matched/unmatched, an account chip per account (alt-click for only that one), and a text filter (<code>/</code>). A selected bill never disappears, so select it, then narrow the right side to find its payment. Words are ANDed.</li>
 <li><b>Badges:</b> ↗ a match whose other end is outside this window · <span style="color:var(--bad)">broken</span> a match to a transaction that no longer exists · <span style="color:var(--bad)">card leg only</span> a card payoff paired to the card's side but not the bank's; only the bank leg counts as paid, so pair it (or skip the bill if the payment came from an account not held here) · <b>pending</b> a dimmed bank row that has not posted yet; its memo changes when it posts, so it cannot be paired until the next capture.</li>

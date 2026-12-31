@@ -340,6 +340,42 @@ def test_unmatched_transactions_hides_matched_ones(engine):
     assert list(df["description"]) == ["COFFEE"]
 
 
+def test_match_history_leaves_out_voided_matches(engine):
+    series_id = expected_store.add_series(
+        engine, mortgage_series(name="Acme Loan", amount=-900.00)
+    )
+    expected_store.generate_occurrences(
+        engine, start=dt.date(2026, 1, 1), horizon_days=40
+    )
+    january = status_of(engine, "Acme Loan", dt.date(2026, 1, 6))
+    february = status_of(engine, "Acme Loan", dt.date(2026, 2, 6))
+    wrong_id = expected_store.add_match(
+        engine,
+        int(january["occurrence_id"]),
+        txn("1234", dt.date(2026, 1, 7), "ACME LOAN PAYMENT", -900.00),
+        source="manual",
+    )
+    live_id = expected_store.add_match(
+        engine,
+        int(february["occurrence_id"]),
+        txn("1234", dt.date(2026, 2, 5), "ACME LOAN PAYMENT", -900.00),
+        source="manual",
+    )
+    df = expected_store.get_match_history_df(engine)
+    assert sorted(df["id"]) == [wrong_id, live_id]
+
+    expected_store.void_match(engine, wrong_id, note="wrong month")
+    df = expected_store.get_match_history_df(engine)
+    assert list(df["id"]) == [live_id]
+    # each match carries the series and due date of its occurrence
+    row = df.iloc[0]
+    assert int(row["series_id"]) == series_id
+    assert row["series_name"] == "Acme Loan"
+    assert str(row["due_date"]) == "2026-02-06"
+    # and what that occurrence expects
+    assert float(row["occurrence_amount"]) == -900.00
+
+
 # %%
 # Split matches (one bill pays several expected items) #
 

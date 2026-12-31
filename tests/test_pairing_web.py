@@ -92,7 +92,7 @@ def seed(engine):
             "category": "Debt",
             "schedule_type": "monthly",
             "day_of_month": 6,
-            "amount": -2294.00,
+            "amount": -2000.00,
             "auto_pay_account_id": "1234",
             "match_pattern": "MTG",
             "active_from": dt.date(2026, 1, 1),
@@ -125,8 +125,8 @@ def seed(engine):
     expected_store.generate_occurrences(
         engine, start=dt.date(2026, 8, 1), horizon_days=90
     )
-    add_transaction(engine, "1234", dt.date(2026, 8, 5), "CHASE MTG PAYMENT", -2444.00)
-    add_transaction(engine, "1234", dt.date(2026, 9, 5), "CHASE MTG PAYMENT", -2444.00)
+    add_transaction(engine, "1234", dt.date(2026, 8, 5), "CHASE MTG PAYMENT", -2150.00)
+    add_transaction(engine, "1234", dt.date(2026, 9, 5), "CHASE MTG PAYMENT", -2150.00)
     add_transaction(engine, "5678", dt.date(2026, 7, 15), "PLANET FITNESS", -40.00)
     return mortgage, pmi
 
@@ -191,6 +191,233 @@ def test_state_lists_window_and_suggestions(engine):
     )  # nothing unserializable
 
 
+def mortgage_payment(month):
+    return {
+        "account_id": "1234",
+        "post_date": dt.date(2026, month, 5),
+        "description": "CHASE MTG PAYMENT",
+        "amount": -2150.00,
+        "occurrence": 0,
+    }
+
+
+def suggestions_of(state, series, due_date):
+    row = next(
+        o
+        for o in state["occurrences"]
+        if o["series"] == series and o["due_date"] == due_date
+    )
+    return row["suggestions"]
+
+
+def test_a_suggestion_says_why_and_history_makes_it_the_pick(engine):
+    seed(engine)
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    first = suggestions_of(state, "Mortgage", "2026-09-06")[0]
+    # a name on the right account, but an amount nobody expected: listed, not the pick
+    assert first["pick"] is False
+    assert "matches the series pattern" in first["reason"]
+
+    august_mortgage = occurrence_id(engine, "Mortgage", dt.date(2026, 8, 6))
+    expected_store.add_match(
+        engine, august_mortgage, mortgage_payment(8), source="manual"
+    )
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    first = suggestions_of(state, "Mortgage", "2026-09-06")[0]
+    assert first["pick"] is True
+    assert "same payee as 1 past payment" in first["reason"]
+    assert "an amount paid before" in first["reason"]
+
+    # the same board a week before the bill is due: suggested, never the pick
+    state = pairing_web.build_state(engine, START, END, {}, today=dt.date(2026, 8, 30))
+    first = suggestions_of(state, "Mortgage", "2026-09-06")[0]
+    assert first["pick"] is False
+    assert "not due yet" in first["reason"]
+
+
+def test_the_second_bill_of_a_split_keeps_its_suggestion(engine):
+    """Pairing the mortgage must not take the payment away from the PMI."""
+    seed(engine)
+    august_mortgage = occurrence_id(engine, "Mortgage", dt.date(2026, 8, 6))
+    august_pmi = occurrence_id(engine, "PMI", dt.date(2026, 8, 6))
+    expected_store.add_match(
+        engine,
+        august_mortgage,
+        mortgage_payment(8),
+        source="manual",
+        matched_amount=-2000.00,
+    )
+    expected_store.add_match(
+        engine, august_pmi, mortgage_payment(8), source="manual", matched_amount=-150.00
+    )
+    september_key = pairing_web.txn_key_text(
+        "1234", dt.date(2026, 9, 5), "CHASE MTG PAYMENT", -2150.00, 0
+    )
+
+    # both September bills are open: each is pointed at the one payment
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    for series in ("Mortgage", "PMI"):
+        first = suggestions_of(state, series, "2026-09-06")[0]
+        assert first["txn_key"] == september_key and first["pick"] is True
+
+    # the mortgage takes the whole payment; the PMI is still pointed at it
+    september_mortgage = occurrence_id(engine, "Mortgage", dt.date(2026, 9, 6))
+    expected_store.add_match(
+        engine, september_mortgage, mortgage_payment(9), source="manual"
+    )
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    first = suggestions_of(state, "PMI", "2026-09-06")[0]
+    assert first["txn_key"] == september_key and first["pick"] is True
+    assert "shared with Mortgage" in first["reason"]
+    # the August payment is shared out in full: nobody is offered it again
+    august_key = pairing_web.txn_key_text(
+        "1234", dt.date(2026, 8, 5), "CHASE MTG PAYMENT", -2150.00, 0
+    )
+    offered = [s["txn_key"] for o in state["occurrences"] for s in o["suggestions"]]
+    assert august_key not in offered
+
+
+def test_a_voided_match_gives_the_bill_its_suggestion_back(engine):
+    seed(engine)
+    september = occurrence_id(engine, "Mortgage", dt.date(2026, 9, 6))
+    september_key = pairing_web.txn_key_text(**mortgage_payment(9))
+    match_id = expected_store.add_match(
+        engine, september, mortgage_payment(9), source="manual"
+    )
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    offered = [s["txn_key"] for o in state["occurrences"] for s in o["suggestions"]]
+    assert september_key not in offered  # paired: nobody is offered it
+
+    expected_store.void_match(engine, match_id)
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    suggestions = suggestions_of(state, "Mortgage", "2026-09-06")
+    assert [s["txn_key"] for s in suggestions] == [september_key]
+
+
+def test_a_paid_bill_and_a_skipped_bill_are_suggested_nothing(engine):
+    """A bill that holds its payment, and one that will not happen: each has a
+    charge nearby that it would be offered if it were still open."""
+    seed(engine)
+    add_transaction(engine, "1234", dt.date(2026, 9, 7), "MTG LATE FEE", -35.00)
+    add_transaction(engine, "5678", dt.date(2026, 9, 14), "ACME GYM PAYMENT", -40.00)
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    assert len(suggestions_of(state, "Mortgage", "2026-09-06")) == 2
+    assert len(suggestions_of(state, "Gym", "2026-09-15")) == 1
+
+    september_mortgage = occurrence_id(engine, "Mortgage", dt.date(2026, 9, 6))
+    september_gym = occurrence_id(engine, "Gym", dt.date(2026, 9, 15))
+    expected_store.add_match(
+        engine, september_mortgage, mortgage_payment(9), source="manual"
+    )
+    expected_store.skip_occurrence(engine, september_gym, "cancelled")
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    assert suggestions_of(state, "Mortgage", "2026-09-06") == []
+    assert suggestions_of(state, "Gym", "2026-09-15") == []
+
+
+def test_a_paid_payoff_short_of_a_leg_is_still_suggested_it(engine):
+    expected_store.add_series(
+        engine,
+        {
+            "name": "Acme Card",
+            "category": "Credit Card",
+            "schedule_type": "monthly",
+            "day_of_month": 10,
+            "amount": -25.00,  # the placeholder minimum payment
+            "auto_pay_account_id": "1234",
+            "is_transfer": True,
+            "transfer_account_id": "9012",
+            "active_from": dt.date(2026, 1, 1),
+        },
+    )
+    expected_store.generate_occurrences(
+        engine, start=dt.date(2026, 9, 1), horizon_days=20
+    )
+    bank_leg = ("1234", dt.date(2026, 9, 8), "Payment to Acme card 9012", -612.40)
+    card_leg = ("9012", dt.date(2026, 9, 9), "PAYMENT THANK YOU", 612.40)
+    add_transaction(engine, *bank_leg)
+    add_transaction(engine, *card_leg, account_kind="credit", balance=None)
+    payoff = occurrence_id(engine, "Acme Card", dt.date(2026, 9, 10))
+    pairing_web.apply_match(
+        engine, {"occurrence_id": payoff, "txn": txn_payload(*bank_leg)}
+    )
+
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    row = next(o for o in state["occurrences"] if o["id"] == payoff)
+    # the bank leg alone says the payoff happened; the card leg is still to pair
+    assert row["status"] == "paid"
+    assert [s["txn_key"] for s in row["suggestions"]] == [
+        pairing_web.txn_key_text(*card_leg, 0)
+    ]
+    assert row["suggestions"][0]["pick"] is True
+
+
+def test_a_bill_lists_no_more_suggestions_than_the_cap(engine):
+    seed(engine)
+    for nth in range(pairing_web.SUGGESTIONS_PER_OCCURRENCE + 2):
+        add_transaction(
+            engine, "5678", dt.date(2026, 9, 14), "ACME GYM PAYMENT", -40.00, nth
+        )
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    suggestions = suggestions_of(state, "Gym", "2026-09-15")
+    assert len(suggestions) == pairing_web.SUGGESTIONS_PER_OCCURRENCE
+
+
+def test_a_series_that_replaces_another_is_picked_from_the_old_history(engine):
+    gas = {
+        "category": "Bills",
+        "schedule_type": "monthly",
+        "day_of_month": 6,
+        "auto_pay_account_id": "1234",
+    }
+    old_gas = expected_store.add_series(
+        engine,
+        dict(
+            gas,
+            name="Old Gas",
+            amount=-50.00,
+            active_from=dt.date(2026, 1, 1),
+            active_until=dt.date(2026, 8, 31),
+        ),
+    )
+    expected_store.add_series(
+        engine,
+        dict(
+            gas,
+            name="New Gas",
+            amount=-62.00,
+            match_pattern="ACME",
+            active_from=dt.date(2026, 9, 1),
+            replaces_series_id=old_gas,
+        ),
+    )
+    expected_store.generate_occurrences(
+        engine, start=dt.date(2026, 6, 1), horizon_days=110
+    )
+    for month in (6, 7, 8):
+        paid_on = dt.date(2026, month, 6)
+        payment = ("1234", paid_on, f"ACME GAS {paid_on:%m/%d}", -50.00)
+        add_transaction(engine, *payment)
+        pairing_web.apply_match(
+            engine,
+            {
+                "occurrence_id": occurrence_id(engine, "Old Gas", paid_on),
+                "txn": txn_payload(*payment),
+            },
+        )
+    # two charges the new series' own row cannot tell apart: same name, same
+    # amount, same day. Only the old series' payments say which is the gas.
+    gas_charge = ("1234", dt.date(2026, 9, 6), "ACME GAS 09/06", -62.00)
+    add_transaction(engine, *gas_charge)
+    add_transaction(engine, "1234", dt.date(2026, 9, 6), "ACME WATER 09/06", -62.00)
+
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    first, second = suggestions_of(state, "New Gas", "2026-09-06")
+    assert first["txn_key"] == pairing_web.txn_key_text(*gas_charge, 0)
+    assert first["pick"] is True and second["pick"] is False
+    assert "same payee as 3 past payments" in first["reason"]
+
+
 def test_open_occurrences_before_the_window_are_carried_in(engine):
     """An unpaid bill never scrolls off the board; a paid or skipped one does."""
     seed(engine)
@@ -204,7 +431,7 @@ def test_open_occurrences_before_the_window_are_carried_in(engine):
             "account_id": "1234",
             "post_date": dt.date(2026, 8, 5),
             "description": "CHASE MTG PAYMENT",
-            "amount": -2444.00,
+            "amount": -2150.00,
             "occurrence": 0,
         },
         source="manual",
@@ -245,7 +472,7 @@ def test_kept_occurrences_stay_on_the_board_after_they_settle(engine):
             "account_id": "1234",
             "post_date": dt.date(2026, 8, 5),
             "description": "CHASE MTG PAYMENT",
-            "amount": -2444.00,
+            "amount": -2150.00,
             "occurrence": 0,
         },
         source="manual",
@@ -287,7 +514,7 @@ def test_state_flags_matches_whose_other_end_is_outside_the_window(engine):
             "account_id": "1234",
             "post_date": dt.date(2026, 8, 5),
             "description": "CHASE MTG PAYMENT",
-            "amount": -2444.00,
+            "amount": -2150.00,
             "occurrence": 0,
         },
         source="manual",
@@ -365,7 +592,7 @@ def test_apply_match_and_void_go_through_the_store(engine):
         {
             "occurrence_id": september,
             "txn": txn_payload(
-                "1234", dt.date(2026, 9, 5), "CHASE MTG PAYMENT", -2444.00
+                "1234", dt.date(2026, 9, 5), "CHASE MTG PAYMENT", -2150.00
             ),
             "matched_amount": None,
             "source": "confirmed_suggestion",
@@ -409,7 +636,7 @@ def test_apply_match_rejects_unknown_source(engine):
             {
                 "occurrence_id": september,
                 "txn": txn_payload(
-                    "1234", dt.date(2026, 9, 5), "CHASE MTG PAYMENT", -2444.00
+                    "1234", dt.date(2026, 9, 5), "CHASE MTG PAYMENT", -2150.00
                 ),
                 "source": "import_sheet",
             },
@@ -421,7 +648,7 @@ def test_split_rules_are_the_stores(engine):
     seed(engine)
     mortgage = occurrence_id(engine, "Mortgage", dt.date(2026, 9, 6))
     pmi = occurrence_id(engine, "PMI", dt.date(2026, 9, 6))
-    txn = txn_payload("1234", dt.date(2026, 9, 5), "CHASE MTG PAYMENT", -2444.00)
+    txn = txn_payload("1234", dt.date(2026, 9, 5), "CHASE MTG PAYMENT", -2150.00)
 
     whole = pairing_web.apply_match(
         engine, {"occurrence_id": mortgage, "txn": txn, "matched_amount": None}
@@ -437,7 +664,7 @@ def test_split_rules_are_the_stores(engine):
 
     pairing_web.apply_void(engine, {"match_id": whole})
     pairing_web.apply_match(
-        engine, {"occurrence_id": mortgage, "txn": txn, "matched_amount": -2294.00}
+        engine, {"occurrence_id": mortgage, "txn": txn, "matched_amount": -2000.00}
     )
     pairing_web.apply_match(
         engine, {"occurrence_id": pmi, "txn": txn, "matched_amount": -150.00}
@@ -475,7 +702,7 @@ def test_apply_share_turns_a_whole_claim_into_two_shares(engine):
     seed(engine)
     mortgage = occurrence_id(engine, "Mortgage", dt.date(2026, 9, 6))
     pmi = occurrence_id(engine, "PMI", dt.date(2026, 9, 6))
-    txn = txn_payload("1234", dt.date(2026, 9, 5), "CHASE MTG PAYMENT", -2444.00)
+    txn = txn_payload("1234", dt.date(2026, 9, 5), "CHASE MTG PAYMENT", -2150.00)
     whole = pairing_web.apply_match(
         engine, {"occurrence_id": mortgage, "txn": txn, "matched_amount": None}
     )
@@ -484,14 +711,14 @@ def test_apply_share_turns_a_whole_claim_into_two_shares(engine):
         engine,
         {
             "match_id": whole,
-            "keep_amount": -2294.00,
+            "keep_amount": -2000.00,
             "occurrence_id": pmi,
             "matched_amount": -150.00,
         },
     )
     active = expected_store.get_active_matches_df(engine).set_index("id")
     assert whole not in active.index
-    assert float(active.loc[result["kept_id"], "matched_amount"]) == -2294.00
+    assert float(active.loc[result["kept_id"], "matched_amount"]) == -2000.00
     assert int(active.loc[result["kept_id"], "occurrence_id"]) == mortgage
     assert float(active.loc[result["match_id"], "matched_amount"]) == -150.00
     assert int(active.loc[result["match_id"], "occurrence_id"]) == pmi
@@ -584,7 +811,7 @@ def test_server_serves_page_state_and_writes(engine, server):
         {
             "occurrence_id": september,
             "txn": txn_payload(
-                "1234", dt.date(2026, 9, 5), "CHASE MTG PAYMENT", -2444.00
+                "1234", dt.date(2026, 9, 5), "CHASE MTG PAYMENT", -2150.00
             ),
             "matched_amount": None,
             "source": "manual",
@@ -644,7 +871,7 @@ def test_server_answers_store_errors_as_400(engine, server):
     window = {"start": START.isoformat(), "end": END.isoformat()}
     mortgage = occurrence_id(engine, "Mortgage", dt.date(2026, 9, 6))
     pmi = occurrence_id(engine, "PMI", dt.date(2026, 9, 6))
-    txn = txn_payload("1234", dt.date(2026, 9, 5), "CHASE MTG PAYMENT", -2444.00)
+    txn = txn_payload("1234", dt.date(2026, 9, 5), "CHASE MTG PAYMENT", -2150.00)
     call(
         server, "/api/match", {"occurrence_id": mortgage, "txn": txn, "window": window}
     )
@@ -760,6 +987,208 @@ def test_main_rebuilds_the_forecast_once_after_the_board_closes(engine, monkeypa
     )
     assert pairing_web.main(["--no-browser"]) == 0
     assert events == ["serve", "rebuild:the pairing board closed"]
+
+
+def seed_two_invoices(engine):
+    """Two invoices of 900.00 due Sep 1 and Sep 12, settled by one payment on Sep 8."""
+    invoices = expected_store.add_series(
+        engine,
+        {
+            "name": "Invoices",
+            "category": "Income",
+            "schedule_type": "once",
+            "amount": 900.00,
+            "auto_pay_account_id": "1234",
+            "match_pattern": "ACME",
+            "active_from": dt.date(2026, 1, 1),
+        },
+    )
+    expected_store.add_occurrence(engine, invoices, dt.date(2026, 9, 1), 900.00)
+    expected_store.add_occurrence(engine, invoices, dt.date(2026, 9, 12), 900.00)
+    add_transaction(engine, "1234", dt.date(2026, 9, 8), "ACME PAYMENT", 1800.00)
+    add_transaction(engine, "1234", dt.date(2026, 9, 9), "ANY SHOP", -12.00)
+
+
+def test_one_payment_for_two_invoices_is_suggested_and_paired_as_shares(engine):
+    seed_two_invoices(engine)
+    payment = txn_payload("1234", dt.date(2026, 9, 8), "ACME PAYMENT", 1800.00)
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    for due in ("2026-09-01", "2026-09-12"):
+        first = suggestions_of(state, "Invoices", due)[0]
+        assert first["pick"] is True and first["share"] == 900.00
+        assert "twice the expected amount" in first["reason"]
+
+    # the card pairs the share it was given: the other invoice keeps its pick
+    early = occurrence_id(engine, "Invoices", dt.date(2026, 9, 1))
+    pairing_web.apply_match(
+        engine,
+        {
+            "occurrence_id": early,
+            "txn": payment,
+            "matched_amount": first["share"],
+            "source": "confirmed_suggestion",
+        },
+    )
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    assert suggestions_of(state, "Invoices", "2026-09-01") == []
+    second = suggestions_of(state, "Invoices", "2026-09-12")[0]
+    assert second["pick"] is True and second["share"] == 900.00
+
+    late = occurrence_id(engine, "Invoices", dt.date(2026, 9, 12))
+    pairing_web.apply_match(
+        engine,
+        {
+            "occurrence_id": late,
+            "txn": payment,
+            "matched_amount": second["share"],
+            "source": "confirmed_suggestion",
+        },
+    )
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    rows = {o["due_date"]: o for o in state["occurrences"] if o["series"] == "Invoices"}
+    for due in ("2026-09-01", "2026-09-12"):
+        assert rows[due]["status"] == "paid" and rows[due]["net_amount"] == 900.00
+        assert rows[due]["suggestions"] == []
+
+
+def test_an_ordinary_suggestion_states_no_share(engine):
+    seed(engine)
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    suggestions = [s for o in state["occurrences"] for s in o["suggestions"]]
+    assert suggestions and all(s["share"] is None for s in suggestions)
+
+
+def test_a_share_reaches_the_page_signed_and_to_the_cent(engine):
+    gas = expected_store.add_series(
+        engine,
+        {
+            "name": "Acme Gas",
+            "category": "Bills",
+            "schedule_type": "once",
+            "amount": -45.67,
+            "auto_pay_account_id": "1234",
+            "match_pattern": "ACME GAS",
+            "active_from": dt.date(2026, 1, 1),
+        },
+    )
+    expected_store.add_occurrence(engine, gas, dt.date(2026, 9, 1), -45.67)
+    expected_store.add_occurrence(engine, gas, dt.date(2026, 9, 12), -45.67)
+    add_transaction(engine, "1234", dt.date(2026, 9, 8), "ACME GAS PAYMENT", -91.34)
+    add_transaction(engine, "1234", dt.date(2026, 9, 9), "ACME GAS FEE", -3.00)
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    for due in ("2026-09-01", "2026-09-12"):
+        offered = suggestions_of(state, "Acme Gas", due)
+        assert offered[0]["pick"] is True and offered[0]["share"] == -45.67
+        assert [s["share"] for s in offered[1:]] == [None]  # the fee: no share
+    # NaN is not JSON: the page could not read a state that carried one
+    json.dumps(state, default=pairing_web._json_default, allow_nan=False)
+
+
+def seed_three_invoices(engine):
+    """Three invoices of 900.00 four days apart, settled by one payment of 2700.00."""
+    invoices = expected_store.add_series(
+        engine,
+        {
+            "name": "Invoices",
+            "category": "Income",
+            "schedule_type": "once",
+            "amount": 900.00,
+            "auto_pay_account_id": "1234",
+            "match_pattern": "ACME",
+            "active_from": dt.date(2026, 1, 1),
+        },
+    )
+    for day in (1, 5, 9):
+        expected_store.add_occurrence(engine, invoices, dt.date(2026, 9, day), 900.00)
+    add_transaction(engine, "1234", dt.date(2026, 9, 8), "ACME PAYMENT", 2700.00)
+
+
+def test_a_payment_paired_whole_to_the_first_of_three_invoices_is_split_three_ways(
+    engine,
+):
+    """Each invoice ends with its own amount, whatever the first was paired with."""
+    seed_three_invoices(engine)
+    payment = txn_payload("1234", dt.date(2026, 9, 8), "ACME PAYMENT", 2700.00)
+    first, second, third = [
+        occurrence_id(engine, "Invoices", dt.date(2026, 9, day)) for day in (1, 5, 9)
+    ]
+    whole_id = pairing_web.apply_match(
+        engine,
+        {"occurrence_id": first, "txn": payment, "source": "confirmed_suggestion"},
+    )
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    for due in ("2026-09-05", "2026-09-09"):
+        offered = suggestions_of(state, "Invoices", due)[0]
+        assert offered["pick"] is True and offered["share"] == 900.00
+
+    # a share cannot sit beside a whole claim: the page splits the whole claim,
+    # and the first invoice keeps what it expects, not the rest of the payment
+    with pytest.raises(ValueError, match="claims this whole transaction"):
+        pairing_web.apply_match(
+            engine,
+            {
+                "occurrence_id": second,
+                "txn": payment,
+                "matched_amount": 900.00,
+                "source": "confirmed_suggestion",
+            },
+        )
+    pairing_web.apply_share(
+        engine,
+        {
+            "match_id": whole_id,
+            "keep_amount": 900.00,
+            "occurrence_id": second,
+            "matched_amount": 900.00,
+            "source": "confirmed_suggestion",
+        },
+    )
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    assert suggestions_of(state, "Invoices", "2026-09-05") == []
+    last = suggestions_of(state, "Invoices", "2026-09-09")[0]
+    assert last["pick"] is True and last["share"] == 900.00
+    pairing_web.apply_match(
+        engine,
+        {
+            "occurrence_id": third,
+            "txn": payment,
+            "matched_amount": last["share"],
+            "source": "confirmed_suggestion",
+        },
+    )
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    rows = {o["due_date"]: o for o in state["occurrences"] if o["series"] == "Invoices"}
+    for due in ("2026-09-01", "2026-09-05", "2026-09-09"):
+        assert rows[due]["status"] == "paid" and rows[due]["net_amount"] == 900.00
+        assert rows[due]["suggestions"] == []
+
+
+def test_a_whole_claim_by_the_invoice_the_payment_is_for_is_offered_to_no_other(
+    engine,
+):
+    """The history tells the board what the claiming occurrence expects."""
+    invoices = expected_store.add_series(
+        engine,
+        {
+            "name": "Invoices",
+            "category": "Income",
+            "schedule_type": "once",
+            "amount": 900.00,
+            "auto_pay_account_id": "1234",
+            "match_pattern": "ACME",
+            "active_from": dt.date(2026, 1, 1),
+        },
+    )
+    expected_store.add_occurrence(engine, invoices, dt.date(2026, 9, 1), 1800.00)
+    expected_store.add_occurrence(engine, invoices, dt.date(2026, 9, 12), 900.00)
+    add_transaction(engine, "1234", dt.date(2026, 9, 8), "ACME PAYMENT", 1800.00)
+    payment = txn_payload("1234", dt.date(2026, 9, 8), "ACME PAYMENT", 1800.00)
+    big = occurrence_id(engine, "Invoices", dt.date(2026, 9, 1))
+    pairing_web.apply_match(
+        engine, {"occurrence_id": big, "txn": payment, "source": "manual"}
+    )
+    state = pairing_web.build_state(engine, START, END, {}, today=TODAY)
+    assert suggestions_of(state, "Invoices", "2026-09-12") == []
 
 
 # %%

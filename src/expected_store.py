@@ -396,6 +396,36 @@ def get_active_matches_df(engine: Engine) -> pd.DataFrame:
         return pd.read_sql(stmt, conn)
 
 
+def get_match_history_df(engine: Engine) -> pd.DataFrame:
+    """Every non-voided match with the series and due date of its occurrence.
+
+    This is what expected_suggest learns from: one row per confirmed pairing,
+    the match's own columns plus series_id, series_name, due_date and
+    occurrence_amount (what the occurrence expects).
+    """
+    stmt = (
+        select(
+            db.expected_matches,
+            db.expected_occurrences.c.series_id,
+            db.expected_series.c.name.label("series_name"),
+            db.expected_occurrences.c.due_date,
+            db.expected_occurrences.c.amount.label("occurrence_amount"),
+        )
+        .select_from(
+            db.expected_matches.join(
+                db.expected_occurrences,
+                db.expected_matches.c.occurrence_id == db.expected_occurrences.c.id,
+            ).join(
+                db.expected_series,
+                db.expected_occurrences.c.series_id == db.expected_series.c.id,
+            )
+        )
+        .where(db.expected_matches.c.voided_at.is_(None))
+    )
+    with engine.connect() as conn:
+        return pd.read_sql(stmt, conn)
+
+
 # %%
 # Derived status #
 

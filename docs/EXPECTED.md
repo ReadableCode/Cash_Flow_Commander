@@ -35,7 +35,47 @@ a row a person wrote.
   its reversal nets to zero → status `net_zero`. Both come back to the pairing
   queue by themselves.
 - **Matching is suggest-then-confirm.** `expected_suggest` ranks candidates;
-  only a person pressing a key in the TUI creates a match. A card payoff's
+  only a person confirming in the TUI or on the board creates a match. The
+  confirmed matches are the only teacher, read fresh on every call
+  (`expected_store.get_match_history_df`): from a series' last twelve paid
+  occurrences the ranking learns who gets paid (the payee words of the
+  descriptions), on which days around the due date, for which amounts,
+  which way the money moves, how many transactions pay one occurrence, and
+  which other series it splits a payment with. A series that replaces
+  another shares one profile with it, so it is known from its first
+  occurrence; until it has a payment of its own it is also scored by its
+  own row alone, taking the better reading, and inherited history lists and
+  orders its candidates but never makes the pick by itself. The board ranks
+  every occurrence at once (`suggest_for_board`), so two occurrences are not
+  both offered one transaction (where two periods of one bill score a
+  transaction alike and the day speaks for neither, the older unpaid period
+  gets it), and marks a **pick** only when one
+  transaction is clearly it: the occurrence is due, the row is posted, the
+  description identifies the payee, some amount signal fired for a series
+  whose amounts repeat (so not a price change beyond the tolerance), and
+  nothing else comes close. Every suggestion carries its
+  reason in words. A transaction that is already paired is offered again
+  only where a second claim is possible: to the other series of a learned
+  split, or to a second occurrence of the same series when what the
+  first claim left is that occurrence's amount, and only until the stated
+  shares add up. One payment for several occurrences of a series is the
+  expected amounts of two or three open occurrences next to each other
+  added up (or two or three times one amount). It is suggested to each
+  of them with its share, its own expected amount, and the board pairs
+  that share, not the whole transaction. Its day is judged from the
+  latest of them it is near, since it is late for the older ones. It is
+  a pick only when it is a sound payment of each of them and its
+  description names the series or reads like three or more of its past
+  payments. Paired whole
+  to the first of them instead, it teaches that series a double amount;
+  the next one is still offered its share and the board splits the
+  whole claim. A paid occurrence is still ranked while it holds fewer
+  transactions than its series usually takes, and a payoff with one leg
+  paired is offered only the other leg of that one (on a broken payoff, of
+  the leg whose transaction is still there). The TUI ranks one
+  occurrence at a time (`suggest_for_occurrence`) from the same history and
+  series table: the same scoring, with no contention and no picks. A card
+  payoff's
   expected amount is a placeholder (the minimum payment, never what is
   paid), so for transfer series the ranking ignores amount entirely and
   scores what identifies a payoff: it sits on the series' bank or card
@@ -120,7 +160,11 @@ occurrence skipped, and undo is the inverse write. Every match line is one
 color and there is no "late" state: companies draft when they draft, so an
 unpaid bill past its date is just unpaid. It runs from the CLI on localhost
 and exits when the tab closes. Same store, same rules: a suggestion is only
-a dashed line until a person clicks it.
+a dashed line until a person confirms it. Each open bill's pick is always
+drawn (a bold dashed line and a `pick` badge); select the bill and press
+Enter, or click the line, and the usual confirm card opens with the reason.
+A bill without a clear pick shows its candidates, best guess first, when it
+is hovered or selected; Enter never offers those.
 
 Occurrences are generated to a 2-year horizon by `generate_occurrences`
 (idempotent; runs after the import and whenever a series is added in the TUI).
@@ -130,7 +174,7 @@ Occurrences are generated to a 2-year horizon by `generate_occurrences`
 ```
 src/expected_schedule.py      schedule -> due dates (pure date math)
 src/expected_store.py         all reads/writes + the derived-status query
-src/expected_suggest.py       candidate ranking (pure; never writes)
+src/expected_suggest.py       candidate ranking learned from confirmed matches (pure; never writes)
 src/cfc_tui.py           Textual UI: pairing + forecast, transactions, series screens
 src/expected_checks.py        quiet-failure report, exit 1 on findings
 src/expected_discover.py      recurring-but-unbudgeted transaction finder
