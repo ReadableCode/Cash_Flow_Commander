@@ -1,0 +1,743 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_CASH_FLOW_COMMANDER",
+      "label": "Cash Flow Commander Postgres",
+      "description": "Postgres datasource for the apps database, connecting as grafana_ro.",
+      "type": "datasource",
+      "pluginId": "grafana-postgresql-datasource",
+      "pluginName": "PostgreSQL"
+    }
+  ],
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "13.0.0"
+    },
+    {
+      "type": "datasource",
+      "id": "grafana-postgresql-datasource",
+      "name": "PostgreSQL",
+      "version": "1.0.0"
+    }
+  ],
+  "editable": true,
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Net income",
+      "description": "Income minus expenses summed over the months in the selected range, including the current partial month. Each month is counted whole, and a month is in the selected range when its first day is. Transfers between your own accounts are excluded.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH classified AS (\n  SELECT t.*,\n    CASE\n      WHEN account_kind = 'credit' AND txn_type = 'Payment' THEN 'transfer'\n      WHEN account_kind = 'bank' AND txn_type IN ('ACCT_XFER','PARTNERFI_TO_CHASE','CHASE_TO_PARTNERFI') THEN 'transfer'\n      WHEN account_kind = 'bank' AND description ILIKE 'CHASE CREDIT CRD AUTOPAY%' THEN 'transfer'\n      WHEN account_kind = 'bank' AND substring(description FROM 'Payment to Chase card ending in (\\d\\d\\d\\d)') IN\n           (SELECT DISTINCT account_id FROM cash_flow_commander.transactions WHERE account_kind = 'credit') THEN 'transfer'\n      WHEN account_kind = 'credit' THEN 'expense'\n      WHEN amount >= 0 THEN 'income'\n      ELSE 'expense'\n    END AS flow\n  FROM cash_flow_commander.transactions t\n), tx AS (\n  SELECT date_trunc('month', post_date)::date AS mon,\n    coalesce(sum(amount) FILTER (WHERE flow = 'income'), 0) AS income,\n    coalesce(-sum(amount) FILTER (WHERE flow = 'expense'), 0) AS expenses,\n    coalesce(sum(amount) FILTER (WHERE flow <> 'transfer'), 0) AS net\n  FROM classified GROUP BY 1\n), r AS (\n  SELECT timezone('America/Chicago', $__timeFrom()::timestamptz)::date AS from_day,\n    timezone('America/Chicago', $__timeTo()::timestamptz)::date AS to_day,\n    date_trunc('month', timezone('America/Chicago', now()))::date AS cur_mon\n), cal AS (\n  SELECT g::date AS mon\n  FROM generate_series((SELECT min(mon) FROM tx)::timestamp, (SELECT cur_mon FROM r)::timestamp, interval '1 month') g\n), h AS (\n  SELECT cal.mon, coalesce(tx.income, 0) AS income, coalesce(tx.expenses, 0) AS expenses,\n    coalesce(tx.net, 0) AS net,\n    cal.mon < r.cur_mon AS complete\n  FROM cal CROSS JOIN r LEFT JOIN tx USING (mon)\n), m AS (\n  SELECT h.* FROM h CROSS JOIN r WHERE h.mon BETWEEN r.from_day AND r.to_day\n)\nSELECT coalesce(sum(net), 0)::float8 AS \"Net income\" FROM m",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d95926",
+                "value": null
+              },
+              {
+                "color": "#199e70",
+                "value": 0
+              }
+            ]
+          },
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Average month",
+      "description": "Mean monthly net income over the complete calendar months in the selected range. The current partial month is excluded. Each month is counted whole, and a month is in the selected range when its first day is. Transfers between your own accounts are excluded.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 5,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH classified AS (\n  SELECT t.*,\n    CASE\n      WHEN account_kind = 'credit' AND txn_type = 'Payment' THEN 'transfer'\n      WHEN account_kind = 'bank' AND txn_type IN ('ACCT_XFER','PARTNERFI_TO_CHASE','CHASE_TO_PARTNERFI') THEN 'transfer'\n      WHEN account_kind = 'bank' AND description ILIKE 'CHASE CREDIT CRD AUTOPAY%' THEN 'transfer'\n      WHEN account_kind = 'bank' AND substring(description FROM 'Payment to Chase card ending in (\\d\\d\\d\\d)') IN\n           (SELECT DISTINCT account_id FROM cash_flow_commander.transactions WHERE account_kind = 'credit') THEN 'transfer'\n      WHEN account_kind = 'credit' THEN 'expense'\n      WHEN amount >= 0 THEN 'income'\n      ELSE 'expense'\n    END AS flow\n  FROM cash_flow_commander.transactions t\n), tx AS (\n  SELECT date_trunc('month', post_date)::date AS mon,\n    coalesce(sum(amount) FILTER (WHERE flow = 'income'), 0) AS income,\n    coalesce(-sum(amount) FILTER (WHERE flow = 'expense'), 0) AS expenses,\n    coalesce(sum(amount) FILTER (WHERE flow <> 'transfer'), 0) AS net\n  FROM classified GROUP BY 1\n), r AS (\n  SELECT timezone('America/Chicago', $__timeFrom()::timestamptz)::date AS from_day,\n    timezone('America/Chicago', $__timeTo()::timestamptz)::date AS to_day,\n    date_trunc('month', timezone('America/Chicago', now()))::date AS cur_mon\n), cal AS (\n  SELECT g::date AS mon\n  FROM generate_series((SELECT min(mon) FROM tx)::timestamp, (SELECT cur_mon FROM r)::timestamp, interval '1 month') g\n), h AS (\n  SELECT cal.mon, coalesce(tx.income, 0) AS income, coalesce(tx.expenses, 0) AS expenses,\n    coalesce(tx.net, 0) AS net,\n    cal.mon < r.cur_mon AS complete\n  FROM cal CROSS JOIN r LEFT JOIN tx USING (mon)\n), m AS (\n  SELECT h.* FROM h CROSS JOIN r WHERE h.mon BETWEEN r.from_day AND r.to_day\n)\nSELECT avg(net)::float8 AS \"Average month\" FROM m WHERE complete",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d95926",
+                "value": null
+              },
+              {
+                "color": "#199e70",
+                "value": 0
+              }
+            ]
+          },
+          "unit": "currencyUSD",
+          "noValue": "no complete month"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Best month",
+      "description": "The complete calendar month with the highest net income in the selected range, with the month named above the value. The current partial month is excluded. Each month is counted whole, and a month is in the selected range when its first day is. Transfers between your own accounts are excluded.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 10,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH classified AS (\n  SELECT t.*,\n    CASE\n      WHEN account_kind = 'credit' AND txn_type = 'Payment' THEN 'transfer'\n      WHEN account_kind = 'bank' AND txn_type IN ('ACCT_XFER','PARTNERFI_TO_CHASE','CHASE_TO_PARTNERFI') THEN 'transfer'\n      WHEN account_kind = 'bank' AND description ILIKE 'CHASE CREDIT CRD AUTOPAY%' THEN 'transfer'\n      WHEN account_kind = 'bank' AND substring(description FROM 'Payment to Chase card ending in (\\d\\d\\d\\d)') IN\n           (SELECT DISTINCT account_id FROM cash_flow_commander.transactions WHERE account_kind = 'credit') THEN 'transfer'\n      WHEN account_kind = 'credit' THEN 'expense'\n      WHEN amount >= 0 THEN 'income'\n      ELSE 'expense'\n    END AS flow\n  FROM cash_flow_commander.transactions t\n), tx AS (\n  SELECT date_trunc('month', post_date)::date AS mon,\n    coalesce(sum(amount) FILTER (WHERE flow = 'income'), 0) AS income,\n    coalesce(-sum(amount) FILTER (WHERE flow = 'expense'), 0) AS expenses,\n    coalesce(sum(amount) FILTER (WHERE flow <> 'transfer'), 0) AS net\n  FROM classified GROUP BY 1\n), r AS (\n  SELECT timezone('America/Chicago', $__timeFrom()::timestamptz)::date AS from_day,\n    timezone('America/Chicago', $__timeTo()::timestamptz)::date AS to_day,\n    date_trunc('month', timezone('America/Chicago', now()))::date AS cur_mon\n), cal AS (\n  SELECT g::date AS mon\n  FROM generate_series((SELECT min(mon) FROM tx)::timestamp, (SELECT cur_mon FROM r)::timestamp, interval '1 month') g\n), h AS (\n  SELECT cal.mon, coalesce(tx.income, 0) AS income, coalesce(tx.expenses, 0) AS expenses,\n    coalesce(tx.net, 0) AS net,\n    cal.mon < r.cur_mon AS complete\n  FROM cal CROSS JOIN r LEFT JOIN tx USING (mon)\n), m AS (\n  SELECT h.* FROM h CROSS JOIN r WHERE h.mon BETWEEN r.from_day AND r.to_day\n)\nSELECT (mon::timestamp AT TIME ZONE 'America/Chicago') AS time, to_char(mon, 'Mon YYYY') AS metric, net::float8 AS value\nFROM m WHERE complete ORDER BY net DESC, mon DESC LIMIT 1",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d95926",
+                "value": null
+              },
+              {
+                "color": "#199e70",
+                "value": 0
+              }
+            ]
+          },
+          "unit": "currencyUSD",
+          "noValue": "no complete month"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Worst month",
+      "description": "The complete calendar month with the lowest net income in the selected range, with the month named above the value. The current partial month is excluded. Each month is counted whole, and a month is in the selected range when its first day is. Transfers between your own accounts are excluded.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 15,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH classified AS (\n  SELECT t.*,\n    CASE\n      WHEN account_kind = 'credit' AND txn_type = 'Payment' THEN 'transfer'\n      WHEN account_kind = 'bank' AND txn_type IN ('ACCT_XFER','PARTNERFI_TO_CHASE','CHASE_TO_PARTNERFI') THEN 'transfer'\n      WHEN account_kind = 'bank' AND description ILIKE 'CHASE CREDIT CRD AUTOPAY%' THEN 'transfer'\n      WHEN account_kind = 'bank' AND substring(description FROM 'Payment to Chase card ending in (\\d\\d\\d\\d)') IN\n           (SELECT DISTINCT account_id FROM cash_flow_commander.transactions WHERE account_kind = 'credit') THEN 'transfer'\n      WHEN account_kind = 'credit' THEN 'expense'\n      WHEN amount >= 0 THEN 'income'\n      ELSE 'expense'\n    END AS flow\n  FROM cash_flow_commander.transactions t\n), tx AS (\n  SELECT date_trunc('month', post_date)::date AS mon,\n    coalesce(sum(amount) FILTER (WHERE flow = 'income'), 0) AS income,\n    coalesce(-sum(amount) FILTER (WHERE flow = 'expense'), 0) AS expenses,\n    coalesce(sum(amount) FILTER (WHERE flow <> 'transfer'), 0) AS net\n  FROM classified GROUP BY 1\n), r AS (\n  SELECT timezone('America/Chicago', $__timeFrom()::timestamptz)::date AS from_day,\n    timezone('America/Chicago', $__timeTo()::timestamptz)::date AS to_day,\n    date_trunc('month', timezone('America/Chicago', now()))::date AS cur_mon\n), cal AS (\n  SELECT g::date AS mon\n  FROM generate_series((SELECT min(mon) FROM tx)::timestamp, (SELECT cur_mon FROM r)::timestamp, interval '1 month') g\n), h AS (\n  SELECT cal.mon, coalesce(tx.income, 0) AS income, coalesce(tx.expenses, 0) AS expenses,\n    coalesce(tx.net, 0) AS net,\n    cal.mon < r.cur_mon AS complete\n  FROM cal CROSS JOIN r LEFT JOIN tx USING (mon)\n), m AS (\n  SELECT h.* FROM h CROSS JOIN r WHERE h.mon BETWEEN r.from_day AND r.to_day\n)\nSELECT (mon::timestamp AT TIME ZONE 'America/Chicago') AS time, to_char(mon, 'Mon YYYY') AS metric, net::float8 AS value\nFROM m WHERE complete ORDER BY net ASC, mon DESC LIMIT 1",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d95926",
+                "value": null
+              },
+              {
+                "color": "#199e70",
+                "value": 0
+              }
+            ]
+          },
+          "unit": "currencyUSD",
+          "noValue": "no complete month"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Months in the black",
+      "description": "How many complete calendar months in the selected range had net income above zero, out of all complete months. The current partial month is excluded. Each month is counted whole, and a month is in the selected range when its first day is. Transfers between your own accounts are excluded.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH classified AS (\n  SELECT t.*,\n    CASE\n      WHEN account_kind = 'credit' AND txn_type = 'Payment' THEN 'transfer'\n      WHEN account_kind = 'bank' AND txn_type IN ('ACCT_XFER','PARTNERFI_TO_CHASE','CHASE_TO_PARTNERFI') THEN 'transfer'\n      WHEN account_kind = 'bank' AND description ILIKE 'CHASE CREDIT CRD AUTOPAY%' THEN 'transfer'\n      WHEN account_kind = 'bank' AND substring(description FROM 'Payment to Chase card ending in (\\d\\d\\d\\d)') IN\n           (SELECT DISTINCT account_id FROM cash_flow_commander.transactions WHERE account_kind = 'credit') THEN 'transfer'\n      WHEN account_kind = 'credit' THEN 'expense'\n      WHEN amount >= 0 THEN 'income'\n      ELSE 'expense'\n    END AS flow\n  FROM cash_flow_commander.transactions t\n), tx AS (\n  SELECT date_trunc('month', post_date)::date AS mon,\n    coalesce(sum(amount) FILTER (WHERE flow = 'income'), 0) AS income,\n    coalesce(-sum(amount) FILTER (WHERE flow = 'expense'), 0) AS expenses,\n    coalesce(sum(amount) FILTER (WHERE flow <> 'transfer'), 0) AS net\n  FROM classified GROUP BY 1\n), r AS (\n  SELECT timezone('America/Chicago', $__timeFrom()::timestamptz)::date AS from_day,\n    timezone('America/Chicago', $__timeTo()::timestamptz)::date AS to_day,\n    date_trunc('month', timezone('America/Chicago', now()))::date AS cur_mon\n), cal AS (\n  SELECT g::date AS mon\n  FROM generate_series((SELECT min(mon) FROM tx)::timestamp, (SELECT cur_mon FROM r)::timestamp, interval '1 month') g\n), h AS (\n  SELECT cal.mon, coalesce(tx.income, 0) AS income, coalesce(tx.expenses, 0) AS expenses,\n    coalesce(tx.net, 0) AS net,\n    cal.mon < r.cur_mon AS complete\n  FROM cal CROSS JOIN r LEFT JOIN tx USING (mon)\n), m AS (\n  SELECT h.* FROM h CROSS JOIN r WHERE h.mon BETWEEN r.from_day AND r.to_day\n)\nSELECT count(*) FILTER (WHERE net > 0) || ' of ' || count(*) AS \"Months in the black\" FROM m WHERE complete",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Income by month",
+      "description": "External money in each month, before any expenses. The current partial month is included. Months with no transactions show as zero. Each month is counted whole, and a month is in the selected range when its first day is. Transfers between your own accounts are excluded.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH classified AS (\n  SELECT t.*,\n    CASE\n      WHEN account_kind = 'credit' AND txn_type = 'Payment' THEN 'transfer'\n      WHEN account_kind = 'bank' AND txn_type IN ('ACCT_XFER','PARTNERFI_TO_CHASE','CHASE_TO_PARTNERFI') THEN 'transfer'\n      WHEN account_kind = 'bank' AND description ILIKE 'CHASE CREDIT CRD AUTOPAY%' THEN 'transfer'\n      WHEN account_kind = 'bank' AND substring(description FROM 'Payment to Chase card ending in (\\d\\d\\d\\d)') IN\n           (SELECT DISTINCT account_id FROM cash_flow_commander.transactions WHERE account_kind = 'credit') THEN 'transfer'\n      WHEN account_kind = 'credit' THEN 'expense'\n      WHEN amount >= 0 THEN 'income'\n      ELSE 'expense'\n    END AS flow\n  FROM cash_flow_commander.transactions t\n), tx AS (\n  SELECT date_trunc('month', post_date)::date AS mon,\n    coalesce(sum(amount) FILTER (WHERE flow = 'income'), 0) AS income,\n    coalesce(-sum(amount) FILTER (WHERE flow = 'expense'), 0) AS expenses,\n    coalesce(sum(amount) FILTER (WHERE flow <> 'transfer'), 0) AS net\n  FROM classified GROUP BY 1\n), r AS (\n  SELECT timezone('America/Chicago', $__timeFrom()::timestamptz)::date AS from_day,\n    timezone('America/Chicago', $__timeTo()::timestamptz)::date AS to_day,\n    date_trunc('month', timezone('America/Chicago', now()))::date AS cur_mon\n), cal AS (\n  SELECT g::date AS mon\n  FROM generate_series((SELECT min(mon) FROM tx)::timestamp, (SELECT cur_mon FROM r)::timestamp, interval '1 month') g\n), h AS (\n  SELECT cal.mon, coalesce(tx.income, 0) AS income, coalesce(tx.expenses, 0) AS expenses,\n    coalesce(tx.net, 0) AS net,\n    cal.mon < r.cur_mon AS complete\n  FROM cal CROSS JOIN r LEFT JOIN tx USING (mon)\n), m AS (\n  SELECT h.* FROM h CROSS JOIN r WHERE h.mon BETWEEN r.from_day AND r.to_day\n)\nSELECT (mon::timestamp AT TIME ZONE 'America/Chicago') AS time, 'Income' AS metric, income::float8 AS value FROM m\nORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 90,
+            "lineWidth": 1,
+            "barAlignment": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Income"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Net income by month",
+      "description": "One bar per month: income minus expenses. Green when the month ended ahead, orange when it ended behind. The current partial month is included. Months with no transactions show as zero. Each month is counted whole, and a month is in the selected range when its first day is. Transfers between your own accounts are excluded.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 14
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH classified AS (\n  SELECT t.*,\n    CASE\n      WHEN account_kind = 'credit' AND txn_type = 'Payment' THEN 'transfer'\n      WHEN account_kind = 'bank' AND txn_type IN ('ACCT_XFER','PARTNERFI_TO_CHASE','CHASE_TO_PARTNERFI') THEN 'transfer'\n      WHEN account_kind = 'bank' AND description ILIKE 'CHASE CREDIT CRD AUTOPAY%' THEN 'transfer'\n      WHEN account_kind = 'bank' AND substring(description FROM 'Payment to Chase card ending in (\\d\\d\\d\\d)') IN\n           (SELECT DISTINCT account_id FROM cash_flow_commander.transactions WHERE account_kind = 'credit') THEN 'transfer'\n      WHEN account_kind = 'credit' THEN 'expense'\n      WHEN amount >= 0 THEN 'income'\n      ELSE 'expense'\n    END AS flow\n  FROM cash_flow_commander.transactions t\n), tx AS (\n  SELECT date_trunc('month', post_date)::date AS mon,\n    coalesce(sum(amount) FILTER (WHERE flow = 'income'), 0) AS income,\n    coalesce(-sum(amount) FILTER (WHERE flow = 'expense'), 0) AS expenses,\n    coalesce(sum(amount) FILTER (WHERE flow <> 'transfer'), 0) AS net\n  FROM classified GROUP BY 1\n), r AS (\n  SELECT timezone('America/Chicago', $__timeFrom()::timestamptz)::date AS from_day,\n    timezone('America/Chicago', $__timeTo()::timestamptz)::date AS to_day,\n    date_trunc('month', timezone('America/Chicago', now()))::date AS cur_mon\n), cal AS (\n  SELECT g::date AS mon\n  FROM generate_series((SELECT min(mon) FROM tx)::timestamp, (SELECT cur_mon FROM r)::timestamp, interval '1 month') g\n), h AS (\n  SELECT cal.mon, coalesce(tx.income, 0) AS income, coalesce(tx.expenses, 0) AS expenses,\n    coalesce(tx.net, 0) AS net,\n    cal.mon < r.cur_mon AS complete\n  FROM cal CROSS JOIN r LEFT JOIN tx USING (mon)\n), m AS (\n  SELECT h.* FROM h CROSS JOIN r WHERE h.mon BETWEEN r.from_day AND r.to_day\n)\nSELECT (mon::timestamp AT TIME ZONE 'America/Chicago') AS time, 'Net positive' AS metric, greatest(net, 0)::float8 AS value FROM m\nUNION ALL SELECT (mon::timestamp AT TIME ZONE 'America/Chicago') AS time, 'Net negative', least(net, 0)::float8 FROM m\nORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 90,
+            "lineWidth": 1,
+            "barAlignment": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Net positive"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#199e70"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Net negative"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d95926"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Income and expenses by month",
+      "description": "The two sides of net income. Blue bars up: external money in each month. Orange bars down: money out, drawn below zero. The current partial month is included. Months with no transactions show as zero. Each month is counted whole, and a month is in the selected range when its first day is. Transfers between your own accounts are excluded.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 24
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH classified AS (\n  SELECT t.*,\n    CASE\n      WHEN account_kind = 'credit' AND txn_type = 'Payment' THEN 'transfer'\n      WHEN account_kind = 'bank' AND txn_type IN ('ACCT_XFER','PARTNERFI_TO_CHASE','CHASE_TO_PARTNERFI') THEN 'transfer'\n      WHEN account_kind = 'bank' AND description ILIKE 'CHASE CREDIT CRD AUTOPAY%' THEN 'transfer'\n      WHEN account_kind = 'bank' AND substring(description FROM 'Payment to Chase card ending in (\\d\\d\\d\\d)') IN\n           (SELECT DISTINCT account_id FROM cash_flow_commander.transactions WHERE account_kind = 'credit') THEN 'transfer'\n      WHEN account_kind = 'credit' THEN 'expense'\n      WHEN amount >= 0 THEN 'income'\n      ELSE 'expense'\n    END AS flow\n  FROM cash_flow_commander.transactions t\n), tx AS (\n  SELECT date_trunc('month', post_date)::date AS mon,\n    coalesce(sum(amount) FILTER (WHERE flow = 'income'), 0) AS income,\n    coalesce(-sum(amount) FILTER (WHERE flow = 'expense'), 0) AS expenses,\n    coalesce(sum(amount) FILTER (WHERE flow <> 'transfer'), 0) AS net\n  FROM classified GROUP BY 1\n), r AS (\n  SELECT timezone('America/Chicago', $__timeFrom()::timestamptz)::date AS from_day,\n    timezone('America/Chicago', $__timeTo()::timestamptz)::date AS to_day,\n    date_trunc('month', timezone('America/Chicago', now()))::date AS cur_mon\n), cal AS (\n  SELECT g::date AS mon\n  FROM generate_series((SELECT min(mon) FROM tx)::timestamp, (SELECT cur_mon FROM r)::timestamp, interval '1 month') g\n), h AS (\n  SELECT cal.mon, coalesce(tx.income, 0) AS income, coalesce(tx.expenses, 0) AS expenses,\n    coalesce(tx.net, 0) AS net,\n    cal.mon < r.cur_mon AS complete\n  FROM cal CROSS JOIN r LEFT JOIN tx USING (mon)\n), m AS (\n  SELECT h.* FROM h CROSS JOIN r WHERE h.mon BETWEEN r.from_day AND r.to_day\n)\nSELECT (mon::timestamp AT TIME ZONE 'America/Chicago') AS time, 'Income' AS metric, income::float8 AS value FROM m\nUNION ALL SELECT (mon::timestamp AT TIME ZONE 'America/Chicago') AS time, 'Expenses', (-expenses)::float8 FROM m\nORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 90,
+            "lineWidth": 1,
+            "barAlignment": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Income"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Expenses"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d95926"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Cumulative net income",
+      "description": "Running total of monthly net income, starting from zero at the first month in the selected range. The current partial month is included. Each month is counted whole, and a month is in the selected range when its first day is. Transfers between your own accounts are excluded.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 11,
+        "w": 12,
+        "x": 0,
+        "y": 33
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH classified AS (\n  SELECT t.*,\n    CASE\n      WHEN account_kind = 'credit' AND txn_type = 'Payment' THEN 'transfer'\n      WHEN account_kind = 'bank' AND txn_type IN ('ACCT_XFER','PARTNERFI_TO_CHASE','CHASE_TO_PARTNERFI') THEN 'transfer'\n      WHEN account_kind = 'bank' AND description ILIKE 'CHASE CREDIT CRD AUTOPAY%' THEN 'transfer'\n      WHEN account_kind = 'bank' AND substring(description FROM 'Payment to Chase card ending in (\\d\\d\\d\\d)') IN\n           (SELECT DISTINCT account_id FROM cash_flow_commander.transactions WHERE account_kind = 'credit') THEN 'transfer'\n      WHEN account_kind = 'credit' THEN 'expense'\n      WHEN amount >= 0 THEN 'income'\n      ELSE 'expense'\n    END AS flow\n  FROM cash_flow_commander.transactions t\n), tx AS (\n  SELECT date_trunc('month', post_date)::date AS mon,\n    coalesce(sum(amount) FILTER (WHERE flow = 'income'), 0) AS income,\n    coalesce(-sum(amount) FILTER (WHERE flow = 'expense'), 0) AS expenses,\n    coalesce(sum(amount) FILTER (WHERE flow <> 'transfer'), 0) AS net\n  FROM classified GROUP BY 1\n), r AS (\n  SELECT timezone('America/Chicago', $__timeFrom()::timestamptz)::date AS from_day,\n    timezone('America/Chicago', $__timeTo()::timestamptz)::date AS to_day,\n    date_trunc('month', timezone('America/Chicago', now()))::date AS cur_mon\n), cal AS (\n  SELECT g::date AS mon\n  FROM generate_series((SELECT min(mon) FROM tx)::timestamp, (SELECT cur_mon FROM r)::timestamp, interval '1 month') g\n), h AS (\n  SELECT cal.mon, coalesce(tx.income, 0) AS income, coalesce(tx.expenses, 0) AS expenses,\n    coalesce(tx.net, 0) AS net,\n    cal.mon < r.cur_mon AS complete\n  FROM cal CROSS JOIN r LEFT JOIN tx USING (mon)\n), m AS (\n  SELECT h.* FROM h CROSS JOIN r WHERE h.mon BETWEEN r.from_day AND r.to_day\n)\nSELECT (mon::timestamp AT TIME ZONE 'America/Chicago') AS time, 'Cumulative net' AS metric,\n  (sum(net) OVER (ORDER BY mon))::float8 AS value FROM m\nORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2,
+            "pointSize": 3,
+            "showPoints": "always"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cumulative net"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#199e70"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Net income by month",
+      "description": "One row per month in the selected range, newest first. Net is income minus expenses. Cumulative net runs from the first month in the range. The current partial month is included. Each month is counted whole, and a month is in the selected range when its first day is. Transfers between your own accounts are excluded.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 11,
+        "w": 12,
+        "x": 12,
+        "y": 33
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH classified AS (\n  SELECT t.*,\n    CASE\n      WHEN account_kind = 'credit' AND txn_type = 'Payment' THEN 'transfer'\n      WHEN account_kind = 'bank' AND txn_type IN ('ACCT_XFER','PARTNERFI_TO_CHASE','CHASE_TO_PARTNERFI') THEN 'transfer'\n      WHEN account_kind = 'bank' AND description ILIKE 'CHASE CREDIT CRD AUTOPAY%' THEN 'transfer'\n      WHEN account_kind = 'bank' AND substring(description FROM 'Payment to Chase card ending in (\\d\\d\\d\\d)') IN\n           (SELECT DISTINCT account_id FROM cash_flow_commander.transactions WHERE account_kind = 'credit') THEN 'transfer'\n      WHEN account_kind = 'credit' THEN 'expense'\n      WHEN amount >= 0 THEN 'income'\n      ELSE 'expense'\n    END AS flow\n  FROM cash_flow_commander.transactions t\n), tx AS (\n  SELECT date_trunc('month', post_date)::date AS mon,\n    coalesce(sum(amount) FILTER (WHERE flow = 'income'), 0) AS income,\n    coalesce(-sum(amount) FILTER (WHERE flow = 'expense'), 0) AS expenses,\n    coalesce(sum(amount) FILTER (WHERE flow <> 'transfer'), 0) AS net\n  FROM classified GROUP BY 1\n), r AS (\n  SELECT timezone('America/Chicago', $__timeFrom()::timestamptz)::date AS from_day,\n    timezone('America/Chicago', $__timeTo()::timestamptz)::date AS to_day,\n    date_trunc('month', timezone('America/Chicago', now()))::date AS cur_mon\n), cal AS (\n  SELECT g::date AS mon\n  FROM generate_series((SELECT min(mon) FROM tx)::timestamp, (SELECT cur_mon FROM r)::timestamp, interval '1 month') g\n), h AS (\n  SELECT cal.mon, coalesce(tx.income, 0) AS income, coalesce(tx.expenses, 0) AS expenses,\n    coalesce(tx.net, 0) AS net,\n    cal.mon < r.cur_mon AS complete\n  FROM cal CROSS JOIN r LEFT JOIN tx USING (mon)\n), m AS (\n  SELECT h.* FROM h CROSS JOIN r WHERE h.mon BETWEEN r.from_day AND r.to_day\n)\nSELECT to_char(mon, 'YYYY-MM') AS \"Month\",\n  income::float8 AS \"Income\",\n  expenses::float8 AS \"Expenses\",\n  net::float8 AS \"Net\",\n  (sum(net) OVER (ORDER BY mon))::float8 AS \"Cumulative net\"\nFROM m ORDER BY mon DESC",
+          "refId": "A"
+        }
+      ],
+      "options": {},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Month"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Net"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#d95926",
+                      "value": null
+                    },
+                    {
+                      "color": "#199e70",
+                      "value": 0
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 39,
+  "tags": [
+    "cash-flow-commander",
+    "transactions",
+    "income"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-5y",
+    "to": "now"
+  },
+  "timezone": "America/Chicago",
+  "title": "Cash Flow Commander \u2014 Net Income",
+  "uid": "cfc-net-income",
+  "version": 1
+}

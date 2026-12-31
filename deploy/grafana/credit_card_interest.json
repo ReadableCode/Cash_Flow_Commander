@@ -1,0 +1,480 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_CASH_FLOW_COMMANDER",
+      "label": "Cash Flow Commander Postgres",
+      "description": "Postgres datasource for the apps database, connecting as grafana_ro.",
+      "type": "datasource",
+      "pluginId": "grafana-postgresql-datasource",
+      "pluginName": "PostgreSQL"
+    }
+  ],
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "13.0.0"
+    },
+    {
+      "type": "datasource",
+      "id": "grafana-postgresql-datasource",
+      "name": "PostgreSQL",
+      "version": "1.0.0"
+    }
+  ],
+  "editable": true,
+  "panels": [
+    {
+      "type": "stat",
+      "id": 1,
+      "title": "Net interest paid",
+      "description": "Credit card interest charged over the selected range, less any interest credited back. Bank account interest earned is excluded.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH interest AS (\n  SELECT id, account_id, post_date, description, amount\n  FROM cash_flow_commander.transactions\n  WHERE account_kind = 'credit' AND description ILIKE '%interest%'\n)\nSELECT coalesce(-sum(amount), 0)::float8 AS \"Net interest paid\"\nFROM interest WHERE $__timeFilter(post_date::timestamp AT TIME ZONE 'America/Chicago')",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#d95926"
+          },
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "id": 2,
+      "title": "Last 12 months",
+      "description": "Net credit card interest posted in the twelve months ending today. Ignores the selected range.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH interest AS (\n  SELECT id, account_id, post_date, description, amount\n  FROM cash_flow_commander.transactions\n  WHERE account_kind = 'credit' AND description ILIKE '%interest%'\n)\nSELECT coalesce(-sum(amount), 0)::float8 AS \"Last 12 months\"\nFROM interest WHERE post_date > ((now() AT TIME ZONE 'America/Chicago')::date - interval '1 year')",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#d95926"
+          },
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "id": 3,
+      "title": "This year",
+      "description": "Net credit card interest posted since January 1 of the current year. Ignores the selected range.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH interest AS (\n  SELECT id, account_id, post_date, description, amount\n  FROM cash_flow_commander.transactions\n  WHERE account_kind = 'credit' AND description ILIKE '%interest%'\n)\nSELECT coalesce(-sum(amount), 0)::float8 AS \"This year\"\nFROM interest WHERE post_date >= date_trunc('year', (now() AT TIME ZONE 'America/Chicago')::date::timestamp)::date",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#d95926"
+          },
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "id": 4,
+      "title": "Last interest charge",
+      "description": "Date the most recent interest charge posted on any card, and the whole months since. Interest credits are not counted. Ignores the selected range.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH interest AS (\n  SELECT id, account_id, post_date, description, amount\n  FROM cash_flow_commander.transactions\n  WHERE account_kind = 'credit' AND description ILIKE '%interest%'\n), last AS (\n  SELECT max(post_date) AS d FROM interest WHERE amount < 0\n)\nSELECT to_char(d, 'Mon FMDD, YYYY') AS \"Posted\",\n  (date_part('year', age((now() AT TIME ZONE 'America/Chicago')::date, d)) * 12 + date_part('month', age((now() AT TIME ZONE 'America/Chicago')::date, d)))::int AS \"Months ago\"\nFROM last WHERE d IS NOT NULL",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 5,
+      "title": "Net interest paid by month",
+      "description": "Interest charged each month, less interest credited back, stacked by card. Cards are named by account id. Months with no interest show as zero, starting at the first interest row on record or the start of the selected range, whichever is later. When the range holds no interest, every card that has ever been charged interest shows at zero. A month cut by the selected range shows only the part inside it. Bank account interest earned, installment plan fees and other card fees are excluded.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH interest AS (\n  SELECT id, account_id, post_date, description, amount\n  FROM cash_flow_commander.transactions\n  WHERE account_kind = 'credit' AND description ILIKE '%interest%'\n), inrange AS (\n  SELECT * FROM interest WHERE $__timeFilter(post_date::timestamp AT TIME ZONE 'America/Chicago')\n), months AS (\n  SELECT generate_series(\n    date_trunc('month', greatest($__timeFrom(), (SELECT min(post_date)::timestamp AT TIME ZONE 'America/Chicago' FROM interest)) AT TIME ZONE 'America/Chicago'),\n    date_trunc('month', least(now(), $__timeTo()) AT TIME ZONE 'America/Chicago'),\n    interval '1 month') AS month\n), cards AS (\n  SELECT DISTINCT account_id FROM inrange\n  UNION\n  SELECT DISTINCT account_id FROM interest WHERE NOT EXISTS (SELECT 1 FROM inrange)\n)\nSELECT (m.month AT TIME ZONE 'America/Chicago') AS time,\n  'Card ' || c.account_id AS metric,\n  coalesce(-sum(i.amount), 0)::float8 AS value\nFROM months m CROSS JOIN cards c\nLEFT JOIN inrange i ON i.account_id = c.account_id\n  AND date_trunc('month', i.post_date::timestamp) = m.month\nGROUP BY 1, 2 ORDER BY 1, 2",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 90,
+            "lineWidth": 1,
+            "barAlignment": 0,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 6,
+      "title": "Cumulative net interest paid",
+      "description": "Running total of net interest across all cards, month by month, counted from the first month shown. A flat line means no interest was charged. A month cut by the selected range shows only the part inside it.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 14
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH interest AS (\n  SELECT id, account_id, post_date, description, amount\n  FROM cash_flow_commander.transactions\n  WHERE account_kind = 'credit' AND description ILIKE '%interest%'\n), inrange AS (\n  SELECT * FROM interest WHERE $__timeFilter(post_date::timestamp AT TIME ZONE 'America/Chicago')\n), months AS (\n  SELECT generate_series(\n    date_trunc('month', greatest($__timeFrom(), (SELECT min(post_date)::timestamp AT TIME ZONE 'America/Chicago' FROM interest)) AT TIME ZONE 'America/Chicago'),\n    date_trunc('month', least(now(), $__timeTo()) AT TIME ZONE 'America/Chicago'),\n    interval '1 month') AS month\n), monthly AS (\n  SELECT m.month, coalesce(-sum(i.amount), 0) AS net\n  FROM months m LEFT JOIN inrange i ON date_trunc('month', i.post_date::timestamp) = m.month\n  GROUP BY 1\n)\nSELECT (month AT TIME ZONE 'America/Chicago') AS time,\n  sum(net) OVER (ORDER BY month)::float8 AS \"Cumulative net interest\"\nFROM monthly ORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#d95926"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2,
+            "pointSize": 3,
+            "showPoints": "always",
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "table",
+      "id": 7,
+      "title": "Interest by month",
+      "description": "One row per month in the selected range, newest first, starting no earlier than the first interest row on record. Net interest is charges less credits. Cards charged counts the cards with an interest charge that month. Months with no interest are listed as zero. A month cut by the selected range shows only the part inside it.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 10,
+        "x": 0,
+        "y": 22
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH interest AS (\n  SELECT id, account_id, post_date, description, amount\n  FROM cash_flow_commander.transactions\n  WHERE account_kind = 'credit' AND description ILIKE '%interest%'\n), inrange AS (\n  SELECT * FROM interest WHERE $__timeFilter(post_date::timestamp AT TIME ZONE 'America/Chicago')\n), months AS (\n  SELECT generate_series(\n    date_trunc('month', greatest($__timeFrom(), (SELECT min(post_date)::timestamp AT TIME ZONE 'America/Chicago' FROM interest)) AT TIME ZONE 'America/Chicago'),\n    date_trunc('month', least(now(), $__timeTo()) AT TIME ZONE 'America/Chicago'),\n    interval '1 month') AS month\n)\nSELECT to_char(m.month, 'YYYY-MM') AS \"Month\",\n  coalesce(-sum(i.amount), 0)::float8 AS \"Net interest\",\n  coalesce(-sum(i.amount) FILTER (WHERE i.amount < 0), 0)::float8 AS \"Charges\",\n  coalesce(sum(i.amount) FILTER (WHERE i.amount > 0), 0)::float8 AS \"Credits\",\n  count(DISTINCT i.account_id) FILTER (WHERE i.amount < 0) AS \"Cards charged\"\nFROM months m LEFT JOIN inrange i ON date_trunc('month', i.post_date::timestamp) = m.month\nGROUP BY m.month ORDER BY m.month DESC",
+          "refId": "A"
+        }
+      ],
+      "options": {},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Month"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cards charged"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "id": 8,
+      "title": "Interest rows",
+      "description": "Every credit card interest row in the selected range, newest first, with the amount as the card reported it. A negative amount is a charge and a positive amount is a credit.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 14,
+        "x": 10,
+        "y": 22
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH interest AS (\n  SELECT id, account_id, post_date, description, amount\n  FROM cash_flow_commander.transactions\n  WHERE account_kind = 'credit' AND description ILIKE '%interest%'\n)\nSELECT to_char(post_date, 'YYYY-MM-DD') AS \"Date\", 'Card ' || account_id AS \"Card\",\n  description AS \"Description\", amount::float8 AS \"Amount\"\nFROM interest WHERE $__timeFilter(post_date::timestamp AT TIME ZONE 'America/Chicago')\nORDER BY post_date DESC, id DESC",
+          "refId": "A"
+        }
+      ],
+      "options": {},
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Amount"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 39,
+  "tags": [
+    "cash-flow-commander",
+    "transactions",
+    "credit-cards",
+    "interest"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-5y",
+    "to": "now"
+  },
+  "timezone": "America/Chicago",
+  "title": "Cash Flow Commander \u2014 Credit Card Interest",
+  "uid": "cfc-credit-card-interest",
+  "version": 1
+}
