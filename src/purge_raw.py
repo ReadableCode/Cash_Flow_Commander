@@ -43,7 +43,9 @@ import db  # noqa: E402
 
 # Tables that carry a raw_document_id. A document any of these were parsed from
 # is provenance for real rows and is never purged.
-DEPENDENT_TABLES = ("usage_intervals", "bills", "bill_line_items", "payments", "plans", "transactions")
+DEPENDENT_TABLES = (
+    "usage_intervals", "bills", "bill_line_items", "payments", "plans", "transactions", "tax_returns",
+)
 
 
 # %%

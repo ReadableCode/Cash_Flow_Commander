@@ -1,0 +1,1744 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_CASH_FLOW_COMMANDER",
+      "label": "Cash Flow Commander Postgres",
+      "description": "Postgres datasource for the apps database, connecting as grafana_ro.",
+      "type": "datasource",
+      "pluginId": "grafana-postgresql-datasource",
+      "pluginName": "PostgreSQL"
+    }
+  ],
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "13.0.0"
+    },
+    {
+      "type": "datasource",
+      "id": "grafana-postgresql-datasource",
+      "name": "PostgreSQL",
+      "version": "1.0.0"
+    }
+  ],
+  "editable": true,
+  "panels": [
+    {
+      "gridPos": {
+        "h": 2,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "content": "Every bar is a **tax year**, not a calendar year. A year marked **\\*** is a projection: its return is not filed yet. The figures come from the tax history tab of the workbook, captured by `/tax-returns`; the two Paid to the IRS panels read the bank transactions instead.",
+        "mode": "markdown"
+      },
+      "title": "",
+      "transparent": true,
+      "type": "text"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "Newest tax year on record. Amount owed at filing plus penalties and interest, less any refund. While the year is still a projection this is the estimate of the bill coming due.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "red",
+            "mode": "fixed"
+          },
+          "unit": "string"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 2
+      },
+      "id": 2,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT CASE WHEN (COALESCE(SUM(owed_at_filing), 0) + COALESCE(SUM(penalties_interest), 0) - COALESCE(SUM(refund_at_filing), 0)) < 0 THEN '-' ELSE '' END || to_char(ABS(ROUND((COALESCE(SUM(owed_at_filing), 0) + COALESCE(SUM(penalties_interest), 0) - COALESCE(SUM(refund_at_filing), 0)))), 'FM$999,999,990') AS \"To pay\"\nFROM cash_flow_commander.tax_returns\nWHERE tax_year = (SELECT MAX(tax_year) FROM cash_flow_commander.tax_returns)",
+          "refId": "A"
+        }
+      ],
+      "title": "${year}: to pay at filing",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "Newest tax year on record. Income tax after credits plus self-employment and other taxes.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "orange",
+            "mode": "fixed"
+          },
+          "unit": "string"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 2
+      },
+      "id": 3,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT CASE WHEN SUM(total_tax) < 0 THEN '-' ELSE '' END || to_char(ABS(ROUND(SUM(total_tax))), 'FM$999,999,990') AS \"Total tax\"\nFROM cash_flow_commander.tax_returns\nWHERE tax_year = (SELECT MAX(tax_year) FROM cash_flow_commander.tax_returns)",
+          "refId": "A"
+        }
+      ],
+      "title": "${year}: total tax",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "Newest tax year on record. Total tax as a share of gross income.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
+          "decimals": 1,
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 2
+      },
+      "id": 4,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT (SUM(total_tax) / NULLIF(SUM(gross_income), 0))::float8 AS \"Effective rate\"\nFROM cash_flow_commander.tax_returns\nWHERE tax_year = (SELECT MAX(tax_year) FROM cash_flow_commander.tax_returns)",
+          "refId": "A"
+        }
+      ],
+      "title": "${year}: effective rate",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "Newest tax year on record. Tax withheld from wages, estimated and other payments, and refundable credits.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "green",
+            "mode": "fixed"
+          },
+          "unit": "string"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 2
+      },
+      "id": 5,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT CASE WHEN (COALESCE(SUM(tax_withheld), 0) + COALESCE(SUM(other_payments), 0) + COALESCE(SUM(refundable_credits), 0)) < 0 THEN '-' ELSE '' END || to_char(ABS(ROUND((COALESCE(SUM(tax_withheld), 0) + COALESCE(SUM(other_payments), 0) + COALESCE(SUM(refundable_credits), 0)))), 'FM$999,999,990') AS \"Paid in\"\nFROM cash_flow_commander.tax_returns\nWHERE tax_year = (SELECT MAX(tax_year) FROM cash_flow_commander.tax_returns)",
+          "refId": "A"
+        }
+      ],
+      "title": "${year}: paid in so far",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "Newest tax year on record. Total tax not already covered by wage withholding or refundable credits, as a share of business net profit: the part of each dollar of profit to set aside for tax. Empty in a year with no business profit.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "purple",
+            "mode": "fixed"
+          },
+          "decimals": 1,
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 2
+      },
+      "id": 6,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT (GREATEST(SUM(total_tax) - COALESCE(SUM(tax_withheld), 0) - COALESCE(SUM(refundable_credits), 0), 0)\n         / NULLIF(GREATEST(SUM(business_net_profit), 0), 0))::float8 AS \"Hold back\"\nFROM cash_flow_commander.tax_returns\nWHERE tax_year = (SELECT MAX(tax_year) FROM cash_flow_commander.tax_returns)",
+          "refId": "A"
+        }
+      ],
+      "title": "${year}: hold back per business dollar",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "Safe harbor for the year after the newest one on record: paying in 100% of this year's total tax (110% when adjusted gross income is over $150,000, or $75,000 married filing separately) through withholding and four equal estimates leaves no underpayment penalty, whatever next year's tax turns out to be. The rule is measured against the return as filed, so while this year is still a projection the figure is an estimate. Assumes withholding stays what it was this year.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "yellow",
+            "mode": "fixed"
+          },
+          "unit": "string"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 2
+      },
+      "id": 7,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT CASE WHEN GREATEST((CASE WHEN SUM(agi) > 150000 THEN 1.10 ELSE 1.00 END * SUM(total_tax)\n         - COALESCE(SUM(tax_withheld), 0)) / 4, 0) < 0 THEN '-' ELSE '' END || to_char(ABS(ROUND(GREATEST((CASE WHEN SUM(agi) > 150000 THEN 1.10 ELSE 1.00 END * SUM(total_tax)\n         - COALESCE(SUM(tax_withheld), 0)) / 4, 0))), 'FM$999,999,990') AS \"Quarterly estimate\"\nFROM cash_flow_commander.tax_returns\nWHERE tax_year = (SELECT MAX(tax_year) FROM cash_flow_commander.tax_returns)",
+          "refId": "A"
+        }
+      ],
+      "title": "After ${year}: each quarterly estimate",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "Gross income per tax year, in the four parts the tax history tab keeps: each filer's W-2 wages, business net profit (Schedule C) and everything else. A year marked * is a projection: its return is not filed yet. A year with two returns shows them added together.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisPlacement": "auto",
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "lineWidth": 1
+          },
+          "unit": "currencyUSD"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tax year"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Wages (primary)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Wages (spouse)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "purple",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Business net profit"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Other income"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "yellow",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 6
+      },
+      "id": 8,
+      "options": {
+        "barWidth": 0.8,
+        "fullHighlight": false,
+        "groupWidth": 0.7,
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "orientation": "auto",
+        "showValue": "never",
+        "stacking": "normal",
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xField": "Tax year",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT tax_year::text || CASE WHEN bool_or(is_projection) THEN '*' ELSE '' END AS \"Tax year\",\n       COALESCE(SUM(wages_primary), 0)::float8 AS \"Wages (primary)\",\n       COALESCE(SUM(wages_spouse), 0)::float8 AS \"Wages (spouse)\",\n       COALESCE(SUM(business_net_profit), 0)::float8 AS \"Business net profit\",\n       COALESCE(SUM(other_income), 0)::float8 AS \"Other income\"\nFROM cash_flow_commander.tax_returns\nGROUP BY tax_year\nORDER BY tax_year",
+          "refId": "A"
+        }
+      ],
+      "title": "Income by source",
+      "type": "barchart"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "Total tax per tax year: income tax after nonrefundable credits, and self-employment and other taxes on top of it. A year marked * is a projection: its return is not filed yet. A year with two returns shows them added together.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisPlacement": "auto",
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "lineWidth": 1
+          },
+          "unit": "currencyUSD"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tax year"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Income tax (after credits)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Self-employment and other taxes"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "red",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 6
+      },
+      "id": 9,
+      "options": {
+        "barWidth": 0.8,
+        "fullHighlight": false,
+        "groupWidth": 0.7,
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "orientation": "auto",
+        "showValue": "never",
+        "stacking": "normal",
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xField": "Tax year",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT tax_year::text || CASE WHEN bool_or(is_projection) THEN '*' ELSE '' END AS \"Tax year\",\n       COALESCE(SUM(income_tax), 0)::float8 AS \"Income tax (after credits)\",\n       COALESCE(SUM(other_taxes), 0)::float8 AS \"Self-employment and other taxes\"\nFROM cash_flow_commander.tax_returns\nGROUP BY tax_year\nORDER BY tax_year",
+          "refId": "A"
+        }
+      ],
+      "title": "Total tax by type",
+      "type": "barchart"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "Total tax as a share of gross income and of adjusted gross income, beside the top bracket the last taxable dollar fell in. The effective rate can pass the bracket in a year with self-employment tax, which the bracket does not count. A year marked * is a projection: its return is not filed yet.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisPlacement": "auto",
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "lineWidth": 1
+          },
+          "decimals": 1,
+          "min": 0,
+          "unit": "percentunit"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tax year"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Effective rate (of gross income)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Effective rate (of AGI)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "light-blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Top bracket"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 15
+      },
+      "id": 10,
+      "options": {
+        "barWidth": 0.8,
+        "fullHighlight": false,
+        "groupWidth": 0.7,
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "orientation": "auto",
+        "showValue": "never",
+        "stacking": "none",
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xField": "Tax year",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT tax_year::text || CASE WHEN bool_or(is_projection) THEN '*' ELSE '' END AS \"Tax year\",\n       (SUM(total_tax) / NULLIF(GREATEST(SUM(gross_income), 0), 0))::float8 AS \"Effective rate (of gross income)\",\n       (SUM(total_tax) / NULLIF(GREATEST(SUM(agi), 0), 0))::float8 AS \"Effective rate (of AGI)\",\n       MAX(tax_bracket)::float8 AS \"Top bracket\"\nFROM cash_flow_commander.tax_returns\nGROUP BY tax_year\nORDER BY tax_year",
+          "refId": "A"
+        }
+      ],
+      "title": "Effective rate and top bracket",
+      "type": "barchart"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "Adjusted gross income per tax year, split into taxable income and the part deductions took out of it. A year marked * is a projection: its return is not filed yet. A year with two returns shows them added together.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisPlacement": "auto",
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "lineWidth": 1
+          },
+          "unit": "currencyUSD"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tax year"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Taxable income"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Not taxed (deductions)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 15
+      },
+      "id": 11,
+      "options": {
+        "barWidth": 0.8,
+        "fullHighlight": false,
+        "groupWidth": 0.7,
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "orientation": "auto",
+        "showValue": "never",
+        "stacking": "normal",
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xField": "Tax year",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT tax_year::text || CASE WHEN bool_or(is_projection) THEN '*' ELSE '' END AS \"Tax year\",\n       COALESCE(SUM(taxable_income), 0)::float8 AS \"Taxable income\",\n       GREATEST(COALESCE(SUM(agi), 0) - COALESCE(SUM(taxable_income), 0), 0)::float8 AS \"Not taxed (deductions)\"\nFROM cash_flow_commander.tax_returns\nGROUP BY tax_year\nORDER BY tax_year",
+          "refId": "A"
+        }
+      ],
+      "title": "Adjusted gross income: taxed and not taxed",
+      "type": "barchart"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "Paid in before filing is tax withheld from wages, estimated and other payments, and refundable credits. The gap between the two bars is what was owed, or refunded, at filing. A year marked * is a projection: its return is not filed yet. A year with two returns shows them added together.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisPlacement": "auto",
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "lineWidth": 1
+          },
+          "unit": "currencyUSD"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tax year"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total tax"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Paid in before filing"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 23
+      },
+      "id": 12,
+      "options": {
+        "barWidth": 0.8,
+        "fullHighlight": false,
+        "groupWidth": 0.7,
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "orientation": "auto",
+        "showValue": "never",
+        "stacking": "none",
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xField": "Tax year",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT tax_year::text || CASE WHEN bool_or(is_projection) THEN '*' ELSE '' END AS \"Tax year\",\n       COALESCE(SUM(total_tax), 0)::float8 AS \"Total tax\",\n       (COALESCE(SUM(tax_withheld), 0) + COALESCE(SUM(other_payments), 0) + COALESCE(SUM(refundable_credits), 0))::float8 AS \"Paid in before filing\"\nFROM cash_flow_commander.tax_returns\nGROUP BY tax_year\nORDER BY tax_year",
+          "refId": "A"
+        }
+      ],
+      "title": "Total tax against what was paid in before filing",
+      "type": "barchart"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "What the return settled at: an amount owed points up, a refund points down. A year marked * is a projection: its return is not filed yet. A year with two returns shows them added together.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisPlacement": "auto",
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "lineWidth": 1
+          },
+          "unit": "currencyUSD"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tax year"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Owed at filing"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "red",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Refunded at filing"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 23
+      },
+      "id": 13,
+      "options": {
+        "barWidth": 0.8,
+        "fullHighlight": false,
+        "groupWidth": 0.7,
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "orientation": "auto",
+        "showValue": "never",
+        "stacking": "normal",
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xField": "Tax year",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT tax_year::text || CASE WHEN bool_or(is_projection) THEN '*' ELSE '' END AS \"Tax year\",\n       COALESCE(SUM(owed_at_filing), 0)::float8 AS \"Owed at filing\",\n       (-COALESCE(SUM(refund_at_filing), 0))::float8 AS \"Refunded at filing\"\nFROM cash_flow_commander.tax_returns\nGROUP BY tax_year\nORDER BY tax_year",
+          "refId": "A"
+        }
+      ],
+      "title": "Owed or refunded at filing",
+      "type": "barchart"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "Paid in before filing as a share of total tax. Paying in at least 90% of the year's tax, or the prior-year safe harbor, is what avoids an underpayment penalty. Red under 90%, yellow from 90%, green at 100% and over. The axis stops at 200%. A year marked * is a projection: its return is not filed yet.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "axisPlacement": "auto",
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "lineWidth": 1
+          },
+          "decimals": 0,
+          "max": 2,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0.9
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "percentunit"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tax year"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 31
+      },
+      "id": 14,
+      "options": {
+        "barWidth": 0.8,
+        "fullHighlight": false,
+        "groupWidth": 0.7,
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "orientation": "auto",
+        "showValue": "auto",
+        "stacking": "none",
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xField": "Tax year",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT tax_year::text || CASE WHEN bool_or(is_projection) THEN '*' ELSE '' END AS \"Tax year\",\n       ((COALESCE(SUM(tax_withheld), 0) + COALESCE(SUM(other_payments), 0) + COALESCE(SUM(refundable_credits), 0)) / NULLIF(SUM(total_tax), 0))::float8 AS \"Paid in before filing\"\nFROM cash_flow_commander.tax_returns\nGROUP BY tax_year\nORDER BY tax_year",
+          "refId": "A"
+        }
+      ],
+      "title": "Share of total tax paid in before filing",
+      "type": "barchart"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "Penalties and interest charged for the tax year, on the return or billed afterwards. A year marked * is a projection: its return is not filed yet.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisPlacement": "auto",
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "lineWidth": 1
+          },
+          "unit": "currencyUSD"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tax year"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Penalties and interest"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "red",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 31
+      },
+      "id": 15,
+      "options": {
+        "barWidth": 0.8,
+        "fullHighlight": false,
+        "groupWidth": 0.7,
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "orientation": "auto",
+        "showValue": "auto",
+        "stacking": "none",
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xField": "Tax year",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT tax_year::text || CASE WHEN bool_or(is_projection) THEN '*' ELSE '' END AS \"Tax year\",\n       COALESCE(SUM(penalties_interest), 0)::float8 AS \"Penalties and interest\"\nFROM cash_flow_commander.tax_returns\nGROUP BY tax_year\nORDER BY tax_year",
+          "refId": "A"
+        }
+      ],
+      "title": "Penalties and interest",
+      "type": "barchart"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "What preparing the return cost. A year with no fee on record shows nothing; the table below names who prepared each return.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisPlacement": "auto",
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "lineWidth": 1
+          },
+          "unit": "currencyUSD"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tax year"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Prep fee"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 31
+      },
+      "id": 16,
+      "options": {
+        "barWidth": 0.8,
+        "fullHighlight": false,
+        "groupWidth": 0.7,
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "orientation": "auto",
+        "showValue": "auto",
+        "stacking": "none",
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xField": "Tax year",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT tax_year::text || CASE WHEN bool_or(is_projection) THEN '*' ELSE '' END AS \"Tax year\",\n       COALESCE(SUM(prep_fee), 0)::float8 AS \"Prep fee\"\nFROM cash_flow_commander.tax_returns\nGROUP BY tax_year\nORDER BY tax_year",
+          "refId": "A"
+        }
+      ],
+      "title": "Tax preparation fee",
+      "type": "barchart"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "Money that moved between the bank accounts and the IRS, by the month it posted, over the selected range: every bank row whose description starts with IRS. A payment counts in the month it left the account, whatever tax year it was for. Months with none show as zero.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "barAlignment": 0,
+            "drawStyle": "bars",
+            "fillOpacity": 90,
+            "lineWidth": 1,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            }
+          },
+          "unit": "currencyUSD"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Paid to the IRS"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "red",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Refunded by the IRS"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 16,
+        "x": 0,
+        "y": 39
+      },
+      "id": 17,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH irs AS (\n  SELECT post_date, amount\n  FROM cash_flow_commander.transactions\n  WHERE account_kind = 'bank' AND description ILIKE 'IRS %'\n), months AS (\n  SELECT generate_series(\n    date_trunc('month', greatest($__timeFrom(), (SELECT min(post_date)::timestamp AT TIME ZONE 'America/Chicago' FROM irs)) AT TIME ZONE 'America/Chicago'),\n    date_trunc('month', least(now(), $__timeTo()) AT TIME ZONE 'America/Chicago'),\n    interval '1 month') AS month\n)\nSELECT (m.month AT TIME ZONE 'America/Chicago') AS \"time\",\n       COALESCE(SUM(CASE WHEN i.amount < 0 THEN -i.amount END), 0)::float8 AS \"Paid to the IRS\",\n       COALESCE(SUM(CASE WHEN i.amount > 0 THEN -i.amount END), 0)::float8 AS \"Refunded by the IRS\"\nFROM months m\nLEFT JOIN irs i ON date_trunc('month', i.post_date::timestamp) = m.month\n  AND $__timeFilter(i.post_date::timestamp AT TIME ZONE 'America/Chicago')\nGROUP BY m.month\nORDER BY m.month",
+          "refId": "A"
+        }
+      ],
+      "title": "Paid to the IRS by month",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "Net of everything the bank accounts sent to and received from the IRS in each calendar year, across the whole transaction history, ignoring the time picker. Calendar years, not tax years: a balance paid at filing lands in the year after the one it was owed for.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisPlacement": "auto",
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "lineWidth": 1
+          },
+          "unit": "currencyUSD"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Year"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Net paid to the IRS"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "red",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 16,
+        "y": 39
+      },
+      "id": 18,
+      "options": {
+        "barWidth": 0.8,
+        "fullHighlight": false,
+        "groupWidth": 0.7,
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "orientation": "auto",
+        "showValue": "auto",
+        "stacking": "none",
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xField": "Year",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH irs AS (\n  SELECT post_date, amount\n  FROM cash_flow_commander.transactions\n  WHERE account_kind = 'bank' AND description ILIKE 'IRS %'\n)\nSELECT to_char(post_date, 'YYYY') AS \"Year\",\n       (-SUM(amount))::float8 AS \"Net paid to the IRS\"\nFROM irs\nGROUP BY 1\nORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "title": "Paid to the IRS by calendar year",
+      "type": "barchart"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "One row per return, newest first: who prepared it, when it was filed and how it settled. A year marked * is a projection: its return is not filed yet.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "right"
+          },
+          "unit": "currencyUSD"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Bracket"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Effective rate"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tax year"
+            },
+            "properties": [
+              {
+                "id": "custom.align",
+                "value": "left"
+              },
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Return"
+            },
+            "properties": [
+              {
+                "id": "custom.align",
+                "value": "left"
+              },
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Filing status"
+            },
+            "properties": [
+              {
+                "id": "custom.align",
+                "value": "left"
+              },
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Prepared by"
+            },
+            "properties": [
+              {
+                "id": "custom.align",
+                "value": "left"
+              },
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Filed"
+            },
+            "properties": [
+              {
+                "id": "custom.align",
+                "value": "left"
+              },
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 48
+      },
+      "id": 19,
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT tax_year::text || CASE WHEN is_projection THEN '*' ELSE '' END AS \"Tax year\",\n       filer AS \"Return\",\n       filing_status AS \"Filing status\",\n       prepared_by AS \"Prepared by\",\n       filed AS \"Filed\",\n       gross_income::float8 AS \"Gross income\",\n       agi::float8 AS \"AGI\",\n       taxable_income::float8 AS \"Taxable income\",\n       tax_bracket::float8 AS \"Bracket\",\n       total_tax::float8 AS \"Total tax\",\n       (total_tax / NULLIF(GREATEST(gross_income, 0), 0))::float8 AS \"Effective rate\",\n       tax_withheld::float8 AS \"Withheld\",\n       other_payments::float8 AS \"Other payments\",\n       owed_at_filing::float8 AS \"Owed\",\n       refund_at_filing::float8 AS \"Refund\",\n       penalties_interest::float8 AS \"Penalties and interest\",\n       prep_fee::float8 AS \"Prep fee\"\nFROM cash_flow_commander.tax_returns\nORDER BY tax_year DESC, filer",
+          "refId": "A"
+        }
+      ],
+      "title": "Returns",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "description": "The tab's own notes on each return: where the income came from, what happened, and the document the figures were read from.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "cellOptions": {
+              "type": "auto",
+              "wrapText": true
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tax year"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Return"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 180
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 60
+      },
+      "id": 20,
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT tax_year::text || CASE WHEN is_projection THEN '*' ELSE '' END AS \"Tax year\",\n       filer AS \"Return\",\n       income_sources AS \"Income sources\",\n       notes AS \"What happened\",\n       source_document AS \"Source document\"\nFROM cash_flow_commander.tax_returns\nORDER BY tax_year DESC, filer",
+          "refId": "A"
+        }
+      ],
+      "title": "Notes by return",
+      "type": "table"
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 39,
+  "tags": [
+    "cash-flow-commander",
+    "taxes"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "${DS_CASH_FLOW_COMMANDER}"
+        },
+        "definition": "SELECT tax_year::text || CASE WHEN bool_or(is_projection) THEN ' projection' ELSE '' END\nFROM cash_flow_commander.tax_returns\nGROUP BY tax_year\nORDER BY tax_year DESC\nLIMIT 1",
+        "hide": 2,
+        "includeAll": false,
+        "label": "Newest tax year",
+        "multi": false,
+        "name": "year",
+        "options": [],
+        "query": "SELECT tax_year::text || CASE WHEN bool_or(is_projection) THEN ' projection' ELSE '' END\nFROM cash_flow_commander.tax_returns\nGROUP BY tax_year\nORDER BY tax_year DESC\nLIMIT 1",
+        "refresh": 2,
+        "sort": 0,
+        "type": "query"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-5y",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "title": "Cash Flow Commander \u2014 Taxes",
+  "uid": "cfc-taxes",
+  "version": 1
+}

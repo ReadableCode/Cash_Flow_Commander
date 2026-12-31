@@ -71,6 +71,8 @@ Examples:
 
 An account that holds money rather than billing it (a retirement account) lands in `account_balances`, one row per account and date with the statement period's flows, and `account_activity`, one row per activity line. A loan lands in `account_balances` too (account_kind `loan`, the principal owed) with its payments in `loan_transactions`. `bills` and `usage_intervals` do not apply to either.
 
+Income tax history lands in `tax_returns`, one row per return keyed on the tax year and who filed. Its source is a tab of the user's own workbook rather than a portal: `src/tax_capture.py` writes the tab into `raw_dir` verbatim as `{provider}_sheet_tab_captured{YYYYMMDD}.csv`, and ingest and parse take it from there like any other capture (`/tax-returns`).
+
 ## 5. Filing captures
 
 The browser drops downloads in the provider's `download_dir`. Move each capture out of it as soon as it lands. `raw_dir` is the archive of verbatim captures: files stay there after ingestion.

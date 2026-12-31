@@ -317,3 +317,20 @@ our_cash:
   # Six months of essential expenses, as a positive dollar amount. Drawn on
   # the forecast dashboard; the daily balance should always end above it.
   emergency_fund: 0
+
+# Income tax history (src/tax_capture.py, /tax-returns). Not a portal: a tab
+# of your own workbook, one row per filed return, then the running year's
+# projection row. .claude/commands/tax-returns.md lists the headings it needs.
+tax_returns:
+  service_type: tax_history
+
+  # The Google Sheets workbook and the tab in it that hold the history. The
+  # service account in your .env must be able to read the workbook.
+  workbook: ""
+  tab: ""
+
+  # Archive of the tab's captures. Its own folder: never the folder that holds
+  # the returns themselves, which no ingest should walk.
+  raw_dir: ""
+
+  notes: |

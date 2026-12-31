@@ -36,7 +36,7 @@ sheet is a report the forecast writes out.
   and drifting matches (`src/expected_checks.py`).
 - **Shows it** in a terminal UI, a browser pairing board, and Grafana
   dashboards committed in `deploy/grafana/` (cash forecast, transactions,
-  energy, solar net metering).
+  energy, solar net metering, taxes).
 
 Providers with commands today:
 
@@ -46,6 +46,7 @@ Providers with commands today:
 | Meter intervals | Smart Meter Texas | `/bills-smt` |
 | Solar production | Enphase Enlighten | `/bills-enphase_enlighten` |
 | Bank and card transactions | Chase, Citi, Elan | `/transactions-chase`, `/transactions-citi`, `/transactions-elan` |
+| Income tax history | a tab of your own workbook | `/tax-returns` |
 
 The acquisition side is macOS only, since it drives the browser through
 AppleScript. Everything after landing is plain Python.

@@ -69,6 +69,12 @@ _STATEMENT_RE = re.compile(r"^[a-z0-9_]+?_statement_(\d{4})-(\d{2})-(\d{2})\.pdf
 # {provider}_activity_{YYYYMMDD}_{YYYYMMDD}_captured{YYYYMMDD}.csv
 _ACTIVITY_EXPORT_RE = re.compile(r"^[a-z0-9_]+?_activity_(\d{4})(\d{2})\d{2}_\d{8}_captured\d{8}\.csv$")
 
+# Workbook tab captures, as filed by src/tax_capture.py:
+# {provider}_sheet_tab_captured{YYYYMMDD}.csv, a later capture of the same day
+# {provider}_sheet_tab_captured{YYYYMMDD}_{NN}.csv. The names sort in capture
+# order, which is the order they are ingested and so parsed in.
+_SHEET_TAB_RE = re.compile(r"^[a-z0-9_]+?_sheet_tab_captured(\d{4})(\d{2})\d{2}(?:_\d{2})?\.csv$")
+
 # Transaction exports, as filed by transaction_downloader/capture.py for any
 # provider (chase, citi, ...):
 # {provider}_csv_export_{account}_{YYYYMMDD}_{YYYYMMDD}_captured{YYYYMMDD}.csv
@@ -160,6 +166,10 @@ def classify(name: str) -> tuple[str, datetime.date | None]:
             "refetched_window",
             datetime.date(int(txn_refetch.group(1)), int(txn_refetch.group(2)), 1),
         )
+    sheet_tab = _SHEET_TAB_RE.match(name)
+    if sheet_tab is not None:
+        # A tab is captured whole, so the period is the month it was captured in.
+        return ("csv_export", datetime.date(int(sheet_tab.group(1)), int(sheet_tab.group(2)), 1))
     if name in CSV_EXPORT_NAMES:
         return ("csv_export", None)
     lowered = name.lower()

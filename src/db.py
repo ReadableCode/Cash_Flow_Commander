@@ -401,6 +401,64 @@ account_activity = Table(
     ),
 )
 
+# One row per income tax return: what a year's return reported, what was paid
+# in and what was owed or refunded at filing. Captured from the workbook tab a
+# person keeps (src/tax_capture.py), so every capture restates every return and
+# the rows upsert on the year and who filed. A year a couple filed apart holds
+# one row each. The year still running is a projection (is_projection), which
+# its filed return later replaces. A cell left blank is NULL, never zero.
+tax_returns = Table(
+    "tax_returns",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("provider", Text, nullable=False),
+    Column("tax_year", Integer, nullable=False),
+    Column("filer", Text, nullable=False),  # the tab's own label for whose return it is
+    Column("filing_status", Text, nullable=True),
+    Column("prepared_by", Text, nullable=True),
+    Column("filed", Text, nullable=True),  # as written: a date, often with a remark
+    Column("filed_date", Date, nullable=True),  # the date `filed` starts with, when it does
+    Column("is_projection", Boolean, nullable=False),
+    # Income, in the tab's four parts: they sum to gross_income.
+    Column("wages_primary", Numeric(14, 2), nullable=True),  # the first W-2 wages column
+    Column("wages_spouse", Numeric(14, 2), nullable=True),  # the second W-2 wages column
+    Column("business_net_profit", Numeric(14, 2), nullable=True),
+    Column("other_income", Numeric(14, 2), nullable=True),
+    Column("gross_income", Numeric(14, 2), nullable=True),
+    Column("agi", Numeric(14, 2), nullable=True),
+    Column("deductions", Numeric(14, 2), nullable=True),
+    Column("taxable_income", Numeric(14, 2), nullable=True),
+    Column("tax_bracket", Numeric(6, 4), nullable=True),  # top marginal rate, as a fraction
+    # Tax: income_tax is after nonrefundable credits, and with other_taxes
+    # (self-employment and the rest) it sums to total_tax.
+    Column("nonrefundable_credits", Numeric(14, 2), nullable=True),
+    Column("income_tax", Numeric(14, 2), nullable=True),
+    Column("other_taxes", Numeric(14, 2), nullable=True),
+    Column("total_tax", Numeric(14, 2), nullable=True),
+    # What was paid in before filing, and how the return settled.
+    Column("tax_withheld", Numeric(14, 2), nullable=True),
+    Column("other_payments", Numeric(14, 2), nullable=True),  # estimates and the rest
+    Column("refundable_credits", Numeric(14, 2), nullable=True),
+    Column("owed_at_filing", Numeric(14, 2), nullable=True),
+    Column("refund_at_filing", Numeric(14, 2), nullable=True),
+    Column("applied_to_next_year", Numeric(14, 2), nullable=True),
+    Column("penalties_interest", Numeric(14, 2), nullable=True),
+    Column("irs_changes", Numeric(14, 2), nullable=True),  # signed; positive = more owed
+    Column("net_paid", Numeric(14, 2), nullable=True),
+    Column("prep_fee", Numeric(14, 2), nullable=True),
+    Column("income_sources", Text, nullable=True),
+    Column("notes", Text, nullable=True),
+    Column("source_document", Text, nullable=True),
+    Column(
+        "raw_document_id",
+        Integer,
+        ForeignKey(raw_documents.c.id, name="fk_tax_returns_raw_document"),
+        nullable=True,
+    ),
+    Column("parser_version", Text, nullable=False),
+    UniqueConstraint("tax_year", "filer", name="uq_tax_returns_year_filer"),
+)
+
 
 transactions = Table(
     "transactions",

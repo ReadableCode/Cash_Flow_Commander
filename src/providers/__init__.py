@@ -3,7 +3,7 @@
 
 from typing import Any, Callable
 
-from . import chase, citi, elan, enphase_enlighten, gexa, keybank_solar_loan, rhythm, smt, voya
+from . import chase, citi, elan, enphase_enlighten, gexa, keybank_solar_loan, rhythm, smt, tax_returns, voya
 
 
 # %%
@@ -135,6 +135,7 @@ _REGISTRY: list[tuple[str, str, NamePredicate, ParseFn, str]] = [
         keybank_solar_loan.parse_statement_pdf,
         keybank_solar_loan.PARSER_VERSION,
     ),
+    ("tax_returns", "csv_export", _any_name, tax_returns.parse_tab_csv, tax_returns.PARSER_VERSION),
 ]
 
 
