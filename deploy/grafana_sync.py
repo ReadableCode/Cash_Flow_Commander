@@ -8,6 +8,7 @@ supported way to do so — hand-rolled curl gets the datasource wiring wrong.
     uv run python deploy/grafana_sync.py import deploy/grafana/<name>.json
     uv run python deploy/grafana_sync.py verify <uid>
     uv run python deploy/grafana_sync.py list
+    uv run python deploy/grafana_sync.py delete <uid>
 
 The committed file is instance-independent: its datasource is the placeholder
 ${DS_CASH_FLOW_COMMANDER}, declared in __inputs. Import resolves that
@@ -88,13 +89,13 @@ def _config() -> dict[str, str]:
     }
 
 
-def _request(path: str, payload: dict[str, Any] | None = None) -> Any:
-    """Call the Grafana API; GET when payload is None, else POST."""
+def _request(path: str, payload: dict[str, Any] | None = None, method: str | None = None) -> Any:
+    """Call the Grafana API; GET when payload is None, else POST, unless method says otherwise."""
     cfg = _config()
     token = base64.b64encode(f"{cfg['user']}:{cfg['password']}".encode()).decode()
     headers = {"Authorization": "Basic " + token, "Content-Type": "application/json"}
     data = json.dumps(payload).encode() if payload is not None else None
-    request = urllib.request.Request(cfg["url"] + path, data=data, headers=headers)
+    request = urllib.request.Request(cfg["url"] + path, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
             return json.load(response)
@@ -218,6 +219,14 @@ def _unresolved_panels(uid: str) -> list[str]:
     return bad
 
 
+def cmd_delete(args: argparse.Namespace) -> int:
+    """Remove a dashboard from the instance, after its file left the repo."""
+    title = _request(f"/api/dashboards/uid/{args.uid}")["dashboard"].get("title")
+    _request(f"/api/dashboards/uid/{args.uid}", method="DELETE")
+    print(f"deleted {args.uid} ({title!r}) from the instance")
+    return 0
+
+
 def cmd_verify(args: argparse.Namespace) -> int:
     """Run every panel query of a live dashboard exactly as the UI would.
 
@@ -285,6 +294,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     verify.add_argument("--frm", default="now-2y", help="range start (default: now-2y)")
     verify.add_argument("--to", default="now", help="range end (default: now)")
     verify.set_defaults(func=cmd_verify)
+
+    remove = sub.add_parser("delete", help="remove a dashboard from the instance")
+    remove.add_argument("uid")
+    remove.set_defaults(func=cmd_delete)
 
     return parser
 

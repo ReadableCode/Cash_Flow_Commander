@@ -1,0 +1,186 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_CASH_FLOW_COMMANDER",
+      "label": "Cash Flow Commander Postgres",
+      "description": "Postgres datasource for the apps database, connecting as grafana_ro.",
+      "type": "datasource",
+      "pluginId": "grafana-postgresql-datasource",
+      "pluginName": "PostgreSQL"
+    }
+  ],
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "13.0.0"
+    },
+    {
+      "type": "datasource",
+      "id": "grafana-postgresql-datasource",
+      "name": "PostgreSQL",
+      "version": "1.0.0"
+    }
+  ],
+  "editable": true,
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Income and expenses by month",
+      "description": "Two lines on one scale. Blue: income each month. Orange: money out each month, shown as a positive amount. Months with no transactions show as zero. Contract income (every series named ...Contract Invoices) is counted in the month the work was done, not the month it was paid: a paid invoice counts what it paid, and a month not paid or not invoiced yet counts its expected amount. The month worked is inferred from the order of the invoices. All other income is counted when it was deposited. Each month is counted whole, and a month is in the selected range when its first day is. The current partial month is included, so the last point is low until the month ends. Transfers between your own accounts are excluded.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 16,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH classified AS (\n  SELECT t.*,\n    CASE\n      WHEN account_kind = 'credit' AND txn_type = 'Payment' THEN 'transfer'\n      WHEN account_kind = 'bank' AND txn_type IN ('ACCT_XFER','PARTNERFI_TO_CHASE','CHASE_TO_PARTNERFI') THEN 'transfer'\n      WHEN account_kind = 'bank' AND description ILIKE 'CHASE CREDIT CRD AUTOPAY%' THEN 'transfer'\n      WHEN account_kind = 'bank' AND substring(description FROM 'Payment to Chase card ending in (\\d\\d\\d\\d)') IN\n           (SELECT DISTINCT account_id FROM cash_flow_commander.transactions WHERE account_kind = 'credit') THEN 'transfer'\n      WHEN account_kind = 'credit' THEN 'expense'\n      WHEN amount >= 0 THEN 'income'\n      ELSE 'expense'\n    END AS flow\n  FROM cash_flow_commander.transactions t\n), occ AS (\n  -- Contract invoices, one per month worked, numbered in order from the first series' start month.\n  SELECT o.id, o.amount,\n    (date_trunc('month', MIN(s.active_from) OVER ()) + (ROW_NUMBER() OVER (ORDER BY o.due_date, o.id) - 1) * interval '1 month')::date AS earned_mon\n  FROM cash_flow_commander.expected_occurrences o\n  JOIN cash_flow_commander.expected_series s ON s.id = o.series_id\n  WHERE s.name ILIKE '%Contract Invoices' AND o.skipped_at IS NULL\n), paid AS (\n  -- The deposits paired to those invoices: what each paid, and the month it landed.\n  SELECT m.occurrence_id, date_trunc('month', c.post_date)::date AS mon,\n    coalesce(m.matched_amount, c.amount) AS claimed\n  FROM cash_flow_commander.expected_matches m\n  JOIN occ ON occ.id = m.occurrence_id\n  JOIN classified c ON c.account_id = m.txn_account_id AND c.post_date = m.txn_post_date\n    AND c.description = m.txn_description AND c.amount = m.txn_amount AND c.occurrence = m.txn_occurrence\n  WHERE m.voided_at IS NULL AND c.flow = 'income'\n), moved AS (\n  SELECT mon, sum(claimed) AS amount FROM paid GROUP BY 1\n), earned AS (\n  -- A paid invoice counts what it paid; one not paid yet counts its expected amount.\n  SELECT occ.earned_mon AS mon, sum(coalesce(p.claimed, occ.amount)) AS amount\n  FROM occ LEFT JOIN (SELECT occurrence_id, sum(claimed) AS claimed FROM paid GROUP BY 1) p ON p.occurrence_id = occ.id\n  GROUP BY 1\n), bymon AS (\n  SELECT date_trunc('month', post_date)::date AS mon,\n    coalesce(sum(amount) FILTER (WHERE flow = 'income'), 0) AS income,\n    coalesce(-sum(amount) FILTER (WHERE flow = 'expense'), 0) AS expenses\n  FROM classified GROUP BY 1\n), tx AS (\n  -- Contract income leaves the month it was deposited and lands in the month it was earned.\n  SELECT mon, coalesce(b.income, 0) - coalesce(moved.amount, 0) + coalesce(earned.amount, 0) AS income,\n    coalesce(b.expenses, 0) AS expenses\n  FROM bymon b FULL JOIN moved USING (mon) FULL JOIN earned USING (mon)\n), r AS (\n  SELECT timezone('America/Chicago', $__timeFrom()::timestamptz)::date AS from_day,\n    timezone('America/Chicago', $__timeTo()::timestamptz)::date AS to_day,\n    date_trunc('month', timezone('America/Chicago', now()))::date AS cur_mon\n), cal AS (\n  SELECT g::date AS mon\n  FROM generate_series((SELECT min(mon) FROM tx)::timestamp, (SELECT cur_mon FROM r)::timestamp, interval '1 month') g\n), h AS (\n  SELECT cal.mon, coalesce(tx.income, 0) AS income, coalesce(tx.expenses, 0) AS expenses,\n    cal.mon < r.cur_mon AS complete\n  FROM cal CROSS JOIN r LEFT JOIN tx USING (mon)\n), m AS (\n  SELECT h.* FROM h CROSS JOIN r WHERE h.mon BETWEEN r.from_day AND r.to_day\n)\nSELECT (mon::timestamp AT TIME ZONE 'America/Chicago') AS time, 'Income' AS metric, income::float8 AS value FROM m\nUNION ALL SELECT (mon::timestamp AT TIME ZONE 'America/Chicago') AS time, 'Expenses', expenses::float8 FROM m\nORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 6,
+            "lineInterpolation": "linear"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Income"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Expenses"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d95926"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Income and expenses by month",
+      "description": "One row per month in the selected range, newest first. Contract income (every series named ...Contract Invoices) is counted in the month the work was done, not the month it was paid: a paid invoice counts what it paid, and a month not paid or not invoiced yet counts its expected amount. The month worked is inferred from the order of the invoices. All other income is counted when it was deposited. Each month is counted whole, and a month is in the selected range when its first day is. The current partial month is included, so the last point is low until the month ends. Transfers between your own accounts are excluded.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_CASH_FLOW_COMMANDER}"
+      },
+      "gridPos": {
+        "h": 11,
+        "w": 24,
+        "x": 0,
+        "y": 16
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_CASH_FLOW_COMMANDER}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH classified AS (\n  SELECT t.*,\n    CASE\n      WHEN account_kind = 'credit' AND txn_type = 'Payment' THEN 'transfer'\n      WHEN account_kind = 'bank' AND txn_type IN ('ACCT_XFER','PARTNERFI_TO_CHASE','CHASE_TO_PARTNERFI') THEN 'transfer'\n      WHEN account_kind = 'bank' AND description ILIKE 'CHASE CREDIT CRD AUTOPAY%' THEN 'transfer'\n      WHEN account_kind = 'bank' AND substring(description FROM 'Payment to Chase card ending in (\\d\\d\\d\\d)') IN\n           (SELECT DISTINCT account_id FROM cash_flow_commander.transactions WHERE account_kind = 'credit') THEN 'transfer'\n      WHEN account_kind = 'credit' THEN 'expense'\n      WHEN amount >= 0 THEN 'income'\n      ELSE 'expense'\n    END AS flow\n  FROM cash_flow_commander.transactions t\n), occ AS (\n  -- Contract invoices, one per month worked, numbered in order from the first series' start month.\n  SELECT o.id, o.amount,\n    (date_trunc('month', MIN(s.active_from) OVER ()) + (ROW_NUMBER() OVER (ORDER BY o.due_date, o.id) - 1) * interval '1 month')::date AS earned_mon\n  FROM cash_flow_commander.expected_occurrences o\n  JOIN cash_flow_commander.expected_series s ON s.id = o.series_id\n  WHERE s.name ILIKE '%Contract Invoices' AND o.skipped_at IS NULL\n), paid AS (\n  -- The deposits paired to those invoices: what each paid, and the month it landed.\n  SELECT m.occurrence_id, date_trunc('month', c.post_date)::date AS mon,\n    coalesce(m.matched_amount, c.amount) AS claimed\n  FROM cash_flow_commander.expected_matches m\n  JOIN occ ON occ.id = m.occurrence_id\n  JOIN classified c ON c.account_id = m.txn_account_id AND c.post_date = m.txn_post_date\n    AND c.description = m.txn_description AND c.amount = m.txn_amount AND c.occurrence = m.txn_occurrence\n  WHERE m.voided_at IS NULL AND c.flow = 'income'\n), moved AS (\n  SELECT mon, sum(claimed) AS amount FROM paid GROUP BY 1\n), earned AS (\n  -- A paid invoice counts what it paid; one not paid yet counts its expected amount.\n  SELECT occ.earned_mon AS mon, sum(coalesce(p.claimed, occ.amount)) AS amount\n  FROM occ LEFT JOIN (SELECT occurrence_id, sum(claimed) AS claimed FROM paid GROUP BY 1) p ON p.occurrence_id = occ.id\n  GROUP BY 1\n), bymon AS (\n  SELECT date_trunc('month', post_date)::date AS mon,\n    coalesce(sum(amount) FILTER (WHERE flow = 'income'), 0) AS income,\n    coalesce(-sum(amount) FILTER (WHERE flow = 'expense'), 0) AS expenses\n  FROM classified GROUP BY 1\n), tx AS (\n  -- Contract income leaves the month it was deposited and lands in the month it was earned.\n  SELECT mon, coalesce(b.income, 0) - coalesce(moved.amount, 0) + coalesce(earned.amount, 0) AS income,\n    coalesce(b.expenses, 0) AS expenses\n  FROM bymon b FULL JOIN moved USING (mon) FULL JOIN earned USING (mon)\n), r AS (\n  SELECT timezone('America/Chicago', $__timeFrom()::timestamptz)::date AS from_day,\n    timezone('America/Chicago', $__timeTo()::timestamptz)::date AS to_day,\n    date_trunc('month', timezone('America/Chicago', now()))::date AS cur_mon\n), cal AS (\n  SELECT g::date AS mon\n  FROM generate_series((SELECT min(mon) FROM tx)::timestamp, (SELECT cur_mon FROM r)::timestamp, interval '1 month') g\n), h AS (\n  SELECT cal.mon, coalesce(tx.income, 0) AS income, coalesce(tx.expenses, 0) AS expenses,\n    cal.mon < r.cur_mon AS complete\n  FROM cal CROSS JOIN r LEFT JOIN tx USING (mon)\n), m AS (\n  SELECT h.* FROM h CROSS JOIN r WHERE h.mon BETWEEN r.from_day AND r.to_day\n)\nSELECT to_char(mon, 'YYYY-MM') AS \"Month\",\n  income::float8 AS \"Income\",\n  expenses::float8 AS \"Expenses\"\nFROM m ORDER BY mon DESC",
+          "refId": "A"
+        }
+      ],
+      "options": {},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Month"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 39,
+  "tags": [
+    "cash-flow-commander",
+    "transactions",
+    "income",
+    "expenses"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-5y",
+    "to": "now"
+  },
+  "timezone": "America/Chicago",
+  "title": "Cash Flow Commander \u2014 Income and Expenses",
+  "uid": "cfc-income-expenses",
+  "version": 1
+}
